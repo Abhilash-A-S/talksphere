@@ -145,19 +145,34 @@ class SocialController {
   @Get('conversations')
   async conversations(@Req() req: Request) {
     const { actor } = await this.member(req);
-    const rows = await this.db.conversation.findMany({
-      where: { OR: [{ firstId: actor }, { secondId: actor }] }, orderBy: { updatedAt: 'desc' }, take: 100,
-    });
-    const blocks = await this.db.block.findMany({ where: { OR: [{ ownerId: actor }, { targetId: actor }] } });
-    const blocked = new Set(blocks.map(row => row.ownerId === actor ? row.targetId : row.ownerId));
-    const peers = rows.map(row => row.firstId === actor ? row.secondId : row.firstId);
-    const accounts = await this.db.account.findMany({ where: { id: { in: peers } }, select: publicProfile });
-    const byId = new Map(accounts.map(account => [account.id, account]));
-    return rows.flatMap((row, index) => {
-      const peer = peers[index];
-      if (blocked.has(peer)) return [];
-      return [{ id: row.id, peer, name: byId.get(peer)?.name ?? 'Member', updatedAt: row.updatedAt }];
-    });
+    const rows = await this.db.$queryRaw<{
+      id: string; peer: string; name: string; hasAvatar: boolean; updatedAt: Date;
+      text: string | null; senderId: string | null; createdAt: Date | null;
+    }[]>`
+      SELECT c.id, peer.id AS peer, peer.name, (peer.avatar IS NOT NULL) AS "hasAvatar",
+        c."updatedAt", latest.text, latest."senderId", latest."createdAt"
+      FROM "Conversation" c
+      JOIN "Account" peer ON peer.id = CASE WHEN c."firstId" = ${actor} THEN c."secondId" ELSE c."firstId" END
+      LEFT JOIN LATERAL (
+        SELECT m.text, m."senderId", m."createdAt"
+        FROM "Message" m
+        WHERE m."roomId" = c.id AND m."createdAt" >
+          COALESCE(CASE WHEN c."firstId" = ${actor} THEN c."firstClearedAt" ELSE c."secondClearedAt" END, '-infinity'::timestamp)
+        ORDER BY m."createdAt" DESC, m.id DESC
+        LIMIT 1
+      ) latest ON true
+      WHERE (c."firstId" = ${actor} OR c."secondId" = ${actor})
+        AND NOT EXISTS (
+          SELECT 1 FROM "Block" b WHERE (b."ownerId" = ${actor} AND b."targetId" = peer.id)
+            OR (b."ownerId" = peer.id AND b."targetId" = ${actor})
+        )
+      ORDER BY latest."createdAt" DESC NULLS LAST, c."updatedAt" DESC, c.id DESC
+      LIMIT 100
+    `;
+    return rows.map(({ id, peer, name, hasAvatar, updatedAt, text, senderId, createdAt }) => ({
+      id, peer, name, updatedAt, avatarUrl: hasAvatar ? '/api/people/' + peer + '/avatar' : undefined,
+      lastMessage: text !== null && senderId && createdAt ? { text, senderId, createdAt } : null,
+    }));
   }
 
   @Get('conversations/:room/messages')

@@ -38,8 +38,8 @@
           </button>
           @if (menuOpen()) {
             <div class="options-popover" id="guest-chat-options">
-              <button type="button" (click)="showGuestReport()">Report</button>
-              <button type="button" (click)="showGuestBlock()">Block</button>
+              <button type="button" (click)="showReportForm()">Report</button>
+              <button type="button" (click)="showBlockConfirmation()">Block</button>
               <button type="button" (click)="state.sounds.toggle(); closeOptions()">{{ state.sounds.muted() ? 'Unmute sounds' : 'Mute sounds' }}</button>
             </div>
           }
@@ -93,23 +93,52 @@
 </div>
 
 <ng-template #memberConversation>
-<section class="panel member-thread" [inert]="!!state.media.incoming() || state.media.phase() === 'ringing'">
+<section class="guest-chat member-thread" [inert]="!!state.media.incoming() || state.media.phase() === 'ringing'">
   @if (state.current(); as room) {
-    <h2>{{ room.name }}</h2>
-    @if (room.guest) { <p>This conversation is temporary.</p> }
-    <div class="controls member-actions">
-      <button type="button" (click)="state.run(state.leave.bind(state, room))">{{ room.guest ? 'End conversation' : 'Close chat' }}</button>
-      <button type="button" [disabled]="!state.live.connected() || state.media.requesting() || state.media.call() || state.media.incoming()" (click)="state.run(state.media.request.bind(state.media, room.id, 'audio'))">Request audio call</button>
-      @if (member()) {
-        <button type="button" [disabled]="!state.live.connected() || state.media.requesting() || state.media.call() || state.media.incoming()" (click)="state.run(state.media.request.bind(state.media, room.id, 'video'))">Request video call</button>
-        <button type="button" (click)="friend()" [disabled]="sendingFriendRequest()">Send friend request</button>
-        <button type="button" (click)="confirming.set('clear')">Clear my history</button>
-      }
-      <button type="button" (click)="confirming.set('block')">Block</button>
-      <button type="button" (click)="showReport.set(!showReport())">Report</button>
-    </div>
+    <header class="member-header">
+      <button type="button" class="back icon-button" aria-label="Back to chats"
+        [disabled]="!!state.media.call()" (click)="state.leave(room)">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m14 5-7 7 7 7m-7-7h13"/></svg>
+      </button>
+      <div class="guest-identity">
+        <div class="guest-avatar" aria-hidden="true">
+          @if (room.avatarUrl; as avatar) { <img [src]="avatar" alt=""> }
+          @else { {{ guestInitial(room.name) }} }
+        </div>
+        <div class="guest-name"><h2>{{ room.name }}</h2><span class="saved">Saved conversation</span></div>
+      </div>
+      <div class="member-call-actions">
+        <button type="button" class="accent" aria-label="Request audio call"
+          [disabled]="!state.live.connected() || state.media.requesting() || !!state.media.call() || !!state.media.incoming()"
+          (click)="state.run(state.media.request.bind(state.media, room.id, 'audio'))">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h3l1.5 4-2 2a13 13 0 0 0 5.5 5.5l2-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4 6.2 2 2 0 0 1 6 4Z"/></svg>
+          <span>Audio call</span>
+        </button>
+        <button type="button" class="accent" aria-label="Request video call"
+          [disabled]="!state.live.connected() || state.media.requesting() || !!state.media.call() || !!state.media.incoming()"
+          (click)="state.run(state.media.request.bind(state.media, room.id, 'video'))">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></svg>
+          <span>Video call</span>
+        </button>
+      </div>
+      <div class="chat-options" #chatOptions>
+        <button #optionsButton type="button" class="icon-button" aria-label="Conversation options"
+          [attr.aria-expanded]="menuOpen()" [attr.aria-controls]="menuOpen() ? 'member-chat-options' : null"
+          (click)="menuOpen.update(open => !open)">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+        </button>
+        @if (menuOpen()) {
+          <div class="options-popover member-options" id="member-chat-options">
+            <button type="button" (click)="closeOptions(); friend()" [disabled]="sendingFriendRequest()">Send friend request</button>
+            <button type="button" (click)="closeOptions(); showReport.set(false); confirming.set('clear')">Clear my history</button>
+            <button type="button" (click)="showReportForm()">Report</button>
+            <button type="button" (click)="showBlockConfirmation()">Block</button>
+          </div>
+        }
+      </div>
+    </header>
     @if (confirming(); as action) {
-      <div class="controls">
+      <div class="guest-safety">
         <p>{{ action === 'block' ? 'Block this contact?' : 'Clear your view of this conversation?' }}</p>
         @if (action === 'block') { <button type="button" (click)="moderate('block')">Confirm block</button> }
         @else { <button type="button" (click)="confirming.set(null); state.run(state.clear.bind(state, room))">Confirm clear</button> }
@@ -117,25 +146,43 @@
       </div>
     }
     @if (showReport()) {
-      <ng-container [ngTemplateOutlet]="reportForm" />
+      <div class="guest-safety"><ng-container [ngTemplateOutlet]="reportForm" /></div>
     }
-    @if (state.more()) { <button type="button" [disabled]="state.loadingHistory()" (click)="state.run(state.older.bind(state))">Load older messages</button> }
-    <ol class="messages" aria-label="Conversation messages">
-      @for (message of state.messages(); track message.id) {
-        <li>
-          <span>{{ message.senderId === actor() ? 'You' : room.name }} · {{ message.createdAt | date:'shortTime' }}</span>
-          <p>{{ message.text }}</p>
-          @if (member() && message.senderId === actor()) {
-            <button type="button" (click)="state.run(state.remove.bind(state, room, message))">Delete message</button>
-          }
-        </li>
-      } @empty { <li>{{ state.loadingHistory() ? 'Loading messages…' : 'No messages yet.' }}</li> }
-    </ol>
-    <form class="controls" (ngSubmit)="send()">
-      <label class="compose">Message <input name="message" [(ngModel)]="draft" maxlength="2000" required autocomplete="off"></label>
-      <button type="submit" [disabled]="!state.live.connected() || sending() || !draft.trim()">Send</button>
+    <div class="guest-thread">
+      <div #timeline class="guest-timeline" role="log" aria-label="Conversation messages" (scroll)="trackScroll()">
+        @if (state.more()) {
+          <button class="older" type="button" [disabled]="state.loadingHistory()" (click)="loadOlder()">Load older messages</button>
+        }
+        <ol class="guest-messages">
+          @for (message of state.messages(); track message.id) {
+            <li [class.mine]="message.senderId === actor()">
+              <p class="bubble">
+                <span class="visually-hidden">{{ message.senderId === actor() ? 'You' : room.name }}:</span>
+                {{ message.text }}
+              </p>
+              <div class="message-meta">
+                <time [attr.datetime]="message.createdAt">{{ message.createdAt | date:'shortTime' }}</time>
+                @if (message.senderId === actor()) {
+                  <button type="button" class="message-delete" aria-label="Delete message" title="Delete message"
+                    (click)="state.run(state.remove.bind(state, room, message))">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16m-11 0V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>
+                  </button>
+                }
+              </div>
+            </li>
+          } @empty { <li class="empty">{{ state.loadingHistory() ? 'Loading messages…' : 'Say hello to ' + room.name + '.' }}</li> }
+        </ol>
+      </div>
+      @if (newMessages()) {
+        <button type="button" class="latest accent" (click)="scrollToLatest()">New messages</button>
+      }
+    </div>
+    <form class="guest-composer" (ngSubmit)="send()">
+      <label class="visually-hidden" for="member-message">Message</label>
+      <input id="member-message" name="message" [(ngModel)]="draft" maxlength="2000" required autocomplete="off" placeholder="Type a message…">
+      <button type="submit" class="accent" [disabled]="!state.live.connected() || sending() || !draft.trim()">Send</button>
     </form>
-  } @else { <p>Find a match or open a conversation to start chatting.</p> }
+  }
 </section>
 </ng-template>
 

@@ -7,6 +7,7 @@ import { ChatComponent } from '../chat/chat.component';
 import type { Profile, Room, Session } from '../core/models';
 import { ProfilePictureComponent } from '../account/profile-picture/profile-picture.component';
 import { DiscoverComponent } from './discover/discover.component';
+import { ConversationListComponent } from './conversations/conversation-list.component';
 import { WorkspaceState } from './workspace-state';
 
 @Component({
@@ -14,7 +15,7 @@ import { WorkspaceState } from './workspace-state';
   host: {
     '(document:pointerdown)': 'state.sounds.unlock()',
     '(document:keydown)': 'state.sounds.unlock()',
-  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet, ProfilePictureComponent],
+  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet, ProfilePictureComponent, ConversationListComponent],
   providers: [WorkspaceState], templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })

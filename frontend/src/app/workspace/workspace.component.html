@@ -17,6 +17,9 @@
 
 <div class="workspace-page" [class.incoming-call]="state.media.incoming()"
   [class.call-workspace]="state.media.call() && state.media.phase() !== 'ringing'"
+  [class.member-chats-page]="state.api.session()?.kind === 'member' && section() === 'chats'"
+  [class.member-call-open]="state.api.session()?.kind === 'member' && (!!state.media.call() || !!state.media.incoming())"
+  [class.member-thread-open]="state.api.session()?.kind === 'member' && section() === 'chats' && !!state.current()"
   [class.guest-chat-page]="state.current()?.guest && section() === 'chats'">
   @if (loading()) {
     <main class="workspace-content"><p role="status">Opening TalkSphere…</p></main>
@@ -93,13 +96,18 @@
         }
 
         @if (section() === 'chats' && session.kind === 'member' && !state.media.call() && !state.media.incoming()) {
-          <section class="panel conversation-list" aria-labelledby="chats-title">
-            <h1 id="chats-title">Conversations</h1>
-            @for (room of state.rooms(); track room.id) {
-              <button type="button" [attr.aria-current]="state.current()?.id === room.id ? 'true' : null"
-                (click)="openConversation(room)">{{ room.name }}</button>
-            } @empty { <p>No conversations yet.</p> }
-          </section>
+          <app-conversation-list [rooms]="state.rooms()" [loading]="state.loadingRooms()"
+            [activeId]="state.current()?.id" [actor]="session.actor"
+            (opened)="openConversation($event)" (discover)="selectSection('discover')" />
+          @if (!state.current()) {
+            <section class="inbox-empty" aria-labelledby="open-conversation-title">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
+              </svg>
+              <h2 id="open-conversation-title">Open a conversation</h2>
+              <p>Select a chat from the list to start messaging.</p>
+            </section>
+          }
         }
 
         @if (session.kind === 'guest' && state.current() && section() === 'discover' && !state.media.call() && !state.media.incoming()) {

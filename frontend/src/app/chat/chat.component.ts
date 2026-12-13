@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, afterRenderEffect, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, afterRenderEffect, effect, ElementRef, Injector, inject, input, signal, viewChild } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { WorkspaceState } from '../workspace/workspace-state';
@@ -15,6 +15,7 @@ import { CallPanelComponent } from './call-panel/call-panel.component';
 })
 export class ChatComponent {
   readonly state = inject(WorkspaceState);
+  private readonly injector = inject(Injector);
   readonly actor = input.required<string>();
   readonly member = input.required<boolean>();
   readonly sending = signal(false);
@@ -53,7 +54,8 @@ export class ChatComponent {
       const timeline = this.timeline()?.nativeElement;
       const room = this.state.current();
       const latest = this.state.messages().at(-1);
-      if (!timeline || !room?.guest) return;
+      this.mobileChat();
+      if (!timeline?.clientHeight || !room) return;
       const changedRoom = this.lastRenderedRoom !== room.id;
       if (!changedRoom && this.lastRenderedMessage === (latest?.id ?? '')) return;
       this.lastRenderedRoom = room.id;
@@ -88,13 +90,13 @@ export class ChatComponent {
     this.optionsButton()?.nativeElement.focus();
   }
 
-  showGuestReport() {
+  showReportForm() {
     this.closeOptions();
     this.confirming.set(null);
     this.showReport.set(true);
   }
 
-  showGuestBlock() {
+  showBlockConfirmation() {
     this.closeOptions();
     this.showReport.set(false);
     this.confirming.set('block');
@@ -112,6 +114,19 @@ export class ChatComponent {
     if (timeline) timeline.scrollTop = timeline.scrollHeight;
     this.followingLatest = true;
     this.newMessages.set(false);
+  }
+
+  async loadOlder() {
+    const timeline = this.timeline()?.nativeElement;
+    if (!timeline || this.state.loadingHistory()) return;
+    const roomId = this.state.current()?.id;
+    const height = timeline.scrollHeight;
+    await this.state.run(() => this.state.older());
+    afterNextRender(() => {
+      if (this.state.current()?.id === roomId && this.timeline()?.nativeElement === timeline) {
+        timeline.scrollTop += timeline.scrollHeight - height;
+      }
+    }, { injector: this.injector });
   }
 
   async send() {
