@@ -5,28 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { Api } from '../core/api';
 import { EntryComponent } from './entry.component';
 
-describe('guest entry', () => {
-  it('requires the adult affirmation before calling the guest API', async () => {
-    TestBed.configureTestingModule({ imports: [EntryComponent], providers: [provideRouter([]), provideHttpClient()] });
-    const api = TestBed.inject(Api);
-    vi.spyOn(api, 'restore').mockResolvedValue(null);
-    const enter = vi.spyOn(api, 'enter').mockRejectedValue(new Error('Session creation failed'));
-    const fixture = TestBed.createComponent(EntryComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector<HTMLButtonElement>('.guest-action')?.disabled).toBe(true);
-    await fixture.componentInstance.guest();
-    expect(enter).not.toHaveBeenCalled();
-    host.querySelector('input')?.click();
-    fixture.detectChanges();
-    expect(host.querySelector<HTMLButtonElement>('.guest-action')?.disabled).toBe(false);
-    await fixture.componentInstance.guest();
-    expect(enter).toHaveBeenCalledWith('guest');
-    expect(fixture.componentInstance.error()).toBe('Session creation failed');
-  });
-});
-
 describe('landing controls', () => {
   it('opens the mobile navigation and closes it when a destination is chosen', async () => {
     TestBed.configureTestingModule({ imports: [EntryComponent], providers: [provideRouter([]), provideHttpClient()] });

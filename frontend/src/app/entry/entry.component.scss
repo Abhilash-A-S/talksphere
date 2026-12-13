@@ -60,8 +60,6 @@ h1 {
 h1 span { color: var(--accent); }
 .lead { font-size: clamp(1.04rem, 2vw, 1.35rem); max-width: 34rem; line-height: 1.55; color: var(--muted); }
 .entry-actions { display: grid; gap: .75rem; max-width: 27rem; }
-.age { display: flex; gap: .5rem; align-items: center; min-height: 44px; }
-.age input { width: 1.2rem; height: 1.2rem; flex-shrink: 0; accent-color: #8540ca; }
 .action {
   display: flex;
   align-items: center;

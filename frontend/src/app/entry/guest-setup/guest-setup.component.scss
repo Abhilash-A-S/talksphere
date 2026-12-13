@@ -1,0 +1,211 @@
+.guest-setup {
+  --field-border: #6b6079;
+  --field-bg: #2c2638;
+  --text: #faf7ff;
+  --muted: #cbbfd9;
+  --accent: #bc91f2;
+
+  color-scheme: dark;
+  position: fixed;
+  inset: 0;
+  width: min(26rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  color: var(--text);
+  background: linear-gradient(152deg, #21192c, #1c1727 60%);
+  border: 1px solid #746582;
+  border-radius: .95rem;
+  box-shadow: 0 1rem 4rem #0a061270;
+}
+
+.guest-setup::backdrop {
+  background: #100c1bd6;
+  backdrop-filter: blur(2px);
+}
+
+.setup-header { display: none; }
+
+form {
+  padding: 1.4rem 2rem 1.25rem;
+}
+
+h2 {
+  margin: 0 0 1.23rem;
+  text-align: center;
+  font-size: 1.35rem;
+  line-height: 1.24;
+  letter-spacing: -.028em;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+label {
+  display: block;
+  margin: .86rem 0 .25rem;
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+label:first-child { margin-top: 0; }
+label span, .help { color: var(--muted); }
+label span { font-weight: 400; }
+
+fieldset input,
+fieldset select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.55rem;
+  padding: .52rem .75rem;
+  color: var(--text);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: .52rem;
+  font: inherit;
+  font-size: .91rem;
+}
+
+fieldset input::placeholder { color: var(--muted); }
+.select-field, .date-field { position: relative; }
+
+.select-field select {
+  appearance: none;
+  padding-inline-end: 2.15rem;
+}
+
+.select-field::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: .9rem;
+  top: calc(50% - .28rem);
+  width: .42rem;
+  height: .42rem;
+  border: solid var(--text);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.date-placeholder {
+  position: absolute;
+  inset-inline-start: .8rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: .88rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.date-field input:invalid:not(:focus)::-webkit-datetime-edit { color: transparent; }
+.date-field input:focus + .date-placeholder,
+.date-field input:valid + .date-placeholder { display: none; }
+
+@supports not selector(input::-webkit-datetime-edit) {
+  .date-placeholder { display: none; }
+}
+
+.help {
+  margin: .42rem 0 0;
+  font-size: .83rem;
+  line-height: 1.4;
+}
+
+.error { margin: .75rem 0 0; color: #ffabbf; font-size: .88rem; }
+.actions { display: grid; gap: .62rem; margin-top: 1.15rem; }
+
+.actions button {
+  width: 100%;
+  min-height: 2.5rem;
+  border-radius: .68rem;
+  font-size: .95rem;
+  font-weight: 700;
+}
+
+.primary {
+  color: #1b102a;
+  background: linear-gradient(180deg, #c098f3, var(--accent));
+  border-color: transparent;
+}
+
+.actions .secondary {
+  color: var(--text);
+  background: transparent;
+  border-color: #867691;
+  font-weight: 550;
+}
+
+:focus-visible { outline: 2px solid #e0bfff; outline-offset: 3px; }
+h2:focus { outline: none; }
+
+@media (max-width: 600px) {
+  .guest-setup {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .setup-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    min-height: 3.6rem;
+    padding: .4rem 1.4rem;
+    background: #171121;
+    border-bottom: 1px solid #32283d;
+  }
+
+  .setup-brand {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    font-size: 1.05rem;
+    font-weight: 750;
+    letter-spacing: -.025em;
+  }
+
+  .setup-brand span {
+    width: 1.35rem;
+    height: 1.35rem;
+    border: 2px solid #ae62ef;
+    border-radius: 50%;
+  }
+
+  .close {
+    width: 2.75rem;
+    min-height: 2.75rem;
+    padding: .25rem;
+    font-size: 1.6rem;
+    line-height: 1;
+    color: var(--text);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  form {
+    width: min(100%, 29rem);
+    margin-inline: auto;
+    padding: 1.55rem 1.45rem max(1.45rem, env(safe-area-inset-bottom));
+  }
+
+  h2 { text-align: left; font-size: clamp(1.09rem, 5.3vw, 1.42rem); margin-bottom: 1.2rem; }
+  fieldset input, fieldset select, .actions button { min-height: 2.75rem; }
+  fieldset input, fieldset select { font-size: 1rem; }
+  label { margin-top: 1.18rem; }
+  .actions { margin-top: 2.8rem; }
+}
+
+@media (max-width: 600px) and (max-height: 650px) {
+  .actions { margin-top: 1.35rem; }
+}

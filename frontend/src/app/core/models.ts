@@ -1,4 +1,7 @@
-export type Session = { actor: string; kind: 'guest' | 'member'; adult: boolean };
+export type Session =
+  | { actor: string; kind: 'guest'; adult: true; profile: { nickname: string; gender: Gender | null } }
+  | { actor: string; kind: 'member'; adult: boolean };
+export type GuestSetup = { nickname: string; gender: Gender | null; dateOfBirth: string };
 export type Gender = 'male' | 'female' | 'nonbinary' | 'other';
 export const genders: Gender[] = ['male', 'female', 'nonbinary', 'other'];
 export type Profile = { id: string; name: string; gender: Gender | null; interests: string[]; avatarUrl: string; hasAvatar: boolean };
@@ -7,5 +10,5 @@ export type Message = { id: string; roomId: string; senderId: string; text: stri
 export type Friend = { peer: string; name: string; accepted: boolean; incoming: boolean };
 export type Notice = { id: string; text: string; readAt: string | null; createdAt: string };
 export type Call = { id: string; roomId: string; from: string; to: string; kind: 'audio' | 'video' };
-export type Discovery = { mode: 'random' | 'interests'; interests: string[]; gender: Gender | null; preference: Gender | null };
+export type Discovery = { mode: 'random' | 'interests'; interests: string[]; preference: Gender | null };
 export const splitInterests = (value: string) => [...new Set(value.split(',').map(item => item.trim().toLowerCase()).filter(Boolean))];

@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { Session } from './models';
+import type { GuestSetup, Session } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -30,8 +30,14 @@ export class Api {
     return result.session;
   }
 
-  async enter(path: 'guest' | 'adult') {
-    this.session.set(await this.request<Session>('auth/' + path, 'POST', { adult: true }));
+  async createGuest(profile: GuestSetup) {
+    const session = await this.request<Session>('auth/guest', 'POST', profile);
+    this.session.set(session);
+  }
+
+  async confirmMemberAge() {
+    const session = await this.request<Session>('auth/adult', 'POST', { adult: true });
+    this.session.set(session);
   }
 
   async logout() {

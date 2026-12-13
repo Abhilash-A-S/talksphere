@@ -20,12 +20,8 @@
       <div>
         <h1 id="landing-title">Great conversations start with <span>a hello.</span></h1>
         <p class="lead">Meet new people, discover shared interests, and connect through real conversations.</p>
-        <form class="entry-actions" (submit)="$event.preventDefault(); guest()">
-          <label class="age">
-            <input type="checkbox" [checked]="adult()" (change)="adult.set($any($event.target).checked)">
-            I confirm I am 18 or older.
-          </label>
-          <button type="submit" class="action guest-action" [disabled]="busy() || !adult()"
+        <div class="entry-actions">
+          <button type="button" class="action guest-action" [disabled]="busy()" (click)="guestSetup.open()"
             aria-describedby="guest-note">
             <span aria-hidden="true">⤨</span> Continue as Guest
           </button>
@@ -37,7 +33,7 @@
             }
           </div>
           <p id="guest-note">Guest conversations are temporary.</p>
-        </form>
+        </div>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </div>
 
@@ -66,3 +62,5 @@
     </div>
   </main>
 </div>
+
+<app-guest-setup #guestSetup (joined)="openWorkspace()" />
