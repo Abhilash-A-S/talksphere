@@ -1,7 +1,7 @@
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-block: .75rem; }
 .messages { padding: 0; list-style: none; min-height: 8rem; max-height: 55vh; overflow-y: auto; }
-.messages li { border-top: 1px solid #e0e4eb; padding: .6rem 0; }
-.messages span { font-size: .85rem; color: #475266; }
+.messages li { border-top: 1px solid var(--app-panel-border, #e0e4eb); padding: .6rem 0; }
+.messages span { font-size: .85rem; color: var(--discover-muted, #475266); }
 .messages p { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .3rem; }
 .compose { flex: 1 1 14rem; }
 .compose input { display: block; width: 100%; }

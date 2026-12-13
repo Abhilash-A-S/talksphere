@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { genders, splitInterests, type Friend, type Gender, type Notice, type Profile } from '../core/models';
@@ -9,6 +9,7 @@ import { WorkspaceState } from '../workspace/workspace-state';
   styleUrl: './account.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountComponent {
+  readonly section = input<'all' | 'friends' | 'activity' | 'profile'>('all');
   readonly state = inject(WorkspaceState);
   readonly genders = genders;
   readonly friends = signal<Friend[]>([]);

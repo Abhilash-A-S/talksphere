@@ -14,18 +14,21 @@ export class WorkspaceState {
   readonly messages = signal<Message[]>([]);
   readonly profile = signal<Profile | null>(null);
   readonly waiting = signal(false);
+  readonly guestEnded = signal(false);
   readonly loadingHistory = signal(false);
   readonly more = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
   readonly accountChanged = signal(0);
   private historyVersion = 0;
+  private discoveryVersion = 0;
 
   async enter(session: Session) {
     const socket = this.live.open();
     this.media.bind(socket, session.actor);
     socket.on('match', (room: Room) => {
-      this.waiting.set(false);
+      this.stopWaiting();
+      this.guestEnded.set(false);
       this.notice.set('');
       void this.run(() => this.openRoom(room));
       if (!room.guest) void this.run(() => this.refreshRooms());
@@ -42,8 +45,7 @@ export class WorkspaceState {
       this.accountChanged.update(value => value + 1);
     });
     socket.on('guest-ended', ({ roomId }: { roomId: string }) => {
-      if (this.current()?.id === roomId) this.closeRoom();
-      this.notice.set('The guest conversation ended.');
+      if (this.current()?.id === roomId) this.endGuestRoom();
     });
     socket.on('contact-blocked', ({ actor, target }: { actor: string; target: string }) => {
       if ([actor, target].includes(this.current()?.peer ?? '')) this.closeRoom();
@@ -53,8 +55,8 @@ export class WorkspaceState {
       }
     });
     socket.on('disconnect', () => {
-      this.waiting.set(false);
-      if (this.current()?.guest) this.closeRoom();
+      this.stopWaiting();
+      if (this.current()?.guest) this.endGuestRoom();
     });
     socket.on('connect', () => {
       const room = this.current();
@@ -78,16 +80,33 @@ export class WorkspaceState {
   async discover(options: Discovery) {
     if (this.waiting()) return;
     this.notice.set('');
+    this.guestEnded.set(false);
+    const version = ++this.discoveryVersion;
     this.waiting.set(true);
     try {
       const result = await this.live.send<{ waiting: boolean }>('discover', options);
-      this.waiting.set(result.waiting);
-    } catch (error) { this.waiting.set(false); throw error; }
+      if (this.discoveryVersion === version) this.waiting.set(result.waiting);
+    } catch (error) {
+      if (this.discoveryVersion !== version) return;
+      this.stopWaiting();
+      throw error;
+    }
   }
 
   async cancel() {
+    const version = this.discoveryVersion;
     await this.live.send('cancel-discovery');
+    if (this.discoveryVersion === version) this.stopWaiting();
+  }
+
+  private stopWaiting() {
+    ++this.discoveryVersion;
     this.waiting.set(false);
+  }
+
+  private endGuestRoom() {
+    this.closeRoom();
+    this.guestEnded.set(true);
   }
 
   async openRoom(room: Room) {
@@ -137,8 +156,12 @@ export class WorkspaceState {
   }
 
   async leave(room: Room) {
-    if (room.guest) await this.live.send('leave-guest');
-    if (this.current()?.id === room.id) this.closeRoom();
+    if (room.guest) {
+      await this.live.send('leave-guest');
+      if (this.current()?.id === room.id) this.endGuestRoom();
+    } else if (this.current()?.id === room.id) {
+      this.closeRoom();
+    }
   }
 
   closeRoom() {

@@ -3,10 +3,12 @@
 body { margin: 0; }
 a { color: #2446a7; }
 button, input, select, textarea { font: inherit; }
-button { cursor: pointer; border: 1px solid #a1aac0; border-radius: .4rem; padding: .55rem .8rem; background: white; color: #172331; }
+button { cursor: pointer; border: 1px solid var(--app-control-border, #a1aac0); border-radius: .4rem; padding: .55rem .8rem; background: var(--app-control-bg, white); color: var(--app-control-text, #172331); }
 button:disabled { cursor: default; opacity: .55; }
-input:not([type=checkbox]), select, textarea { border: 1px solid #a1aac0; border-radius: .4rem; padding: .55rem; max-width: 100%; }
+input:not([type=checkbox]), select, textarea { border: 1px solid var(--app-control-border, #a1aac0); border-radius: .4rem; padding: .55rem; max-width: 100%; background: var(--app-control-bg, Field); color: var(--app-control-text, FieldText); }
 label { display: block; }
-.panel { background: white; border: 1px solid #d9dfe7; border-radius: .6rem; padding: 1rem; }
+.panel { background: var(--app-panel-bg, white); border: 1px solid var(--app-panel-border, #d9dfe7); border-radius: .6rem; padding: 1rem; }
 h1, h2, h3 { margin-top: 0; }
-[role=alert] { color: #a42232; }
+[role=alert] { color: var(--app-alert, #a42232); }
+
+.workspace-page :focus-visible { outline: 2px solid var(--discover-accent); outline-offset: 3px; }
