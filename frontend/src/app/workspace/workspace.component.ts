@@ -9,7 +9,11 @@ import { DiscoverComponent } from './discover/discover.component';
 import { WorkspaceState } from './workspace-state';
 
 @Component({
-  selector: 'app-workspace', imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet],
+  selector: 'app-workspace',
+  host: {
+    '(document:pointerdown)': 'state.sounds.unlock()',
+    '(document:keydown)': 'state.sounds.unlock()',
+  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet],
   providers: [WorkspaceState], templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -33,7 +37,20 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (!this.loading() && !this.state.api.session()) void this.router.navigateByUrl('/');
     });
     effect(() => {
-      if (this.state.current() && this.state.api.session()?.kind === 'member') this.section.set('chats');
+      if (this.state.current()) this.section.set('chats');
+    });
+    effect(() => {
+      const pending = this.state.media.incoming() ?? this.state.media.call();
+      if (!pending) return;
+      this.section.set('chats');
+      if (this.state.api.session()?.kind !== 'member') return;
+      const current = this.state.current();
+      if (current?.id === pending.roomId) return;
+      const room = this.state.rooms().find(room => room.id === pending.roomId);
+      if (room) void this.openConversation(room);
+    });
+    effect(() => {
+      if (this.state.matchOffer()) this.section.set('discover');
     });
   }
 
@@ -58,6 +75,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   }
 
   selectSection(section: typeof this.navigation[number]['id']) {
+    if (this.state.media.call() || this.state.media.incoming()) return;
     if (section === 'discover') this.state.guestEnded.set(false);
     this.section.set(section);
   }

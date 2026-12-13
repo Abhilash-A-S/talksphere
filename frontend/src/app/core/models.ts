@@ -9,6 +9,8 @@ export type Room = { id: string; peer: string; name: string; guest?: boolean; up
 export type Message = { id: string; roomId: string; senderId: string; text: string; createdAt: string };
 export type Friend = { peer: string; name: string; accepted: boolean; incoming: boolean };
 export type Notice = { id: string; text: string; readAt: string | null; createdAt: string };
-export type Call = { id: string; roomId: string; from: string; to: string; kind: 'audio' | 'video' };
-export type Discovery = { mode: 'random' | 'interests'; interests: string[]; preference: Gender | null };
+export type Call = { id: string; roomId: string; from: string; to: string; kind: 'audio' | 'video'; canVideo: boolean };
+export type MatchChannel = 'text' | 'audio';
+export type MatchOffer = { id: string; name: string; channel: MatchChannel; expiresAt: number };
+export type Discovery = { channel: MatchChannel; mode: 'random' | 'interests'; interests: string[]; preference: Gender | null };
 export const splitInterests = (value: string) => [...new Set(value.split(',').map(item => item.trim().toLowerCase()).filter(Boolean))];

@@ -18,7 +18,7 @@ describe('ChatComponent', () => {
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     expect(fixture.componentInstance.draft).toBe('');
-    expect(host.textContent).toContain('Request audio call');
+    expect(host.querySelector('.audio-action')?.textContent).toContain('Audio call');
     expect(host.textContent).not.toContain('Request video call');
   });
 
@@ -36,5 +36,28 @@ describe('ChatComponent', () => {
     await fixture.componentInstance.send();
     expect(send).toHaveBeenCalledWith(room, 'try again');
     expect(fixture.componentInstance.draft).toBe(' try again ');
+  });
+
+  it('places incoming and outgoing guest messages on opposite sides and exposes safety controls in the menu', () => {
+    TestBed.configureTestingModule({ imports: [ChatComponent], providers: [WorkspaceState, provideHttpClient()] });
+    const fixture = TestBed.createComponent(ChatComponent);
+    const state = TestBed.inject(WorkspaceState);
+    fixture.componentRef.setInput('actor', 'me');
+    fixture.componentRef.setInput('member', false);
+    state.current.set({ id: 'room', peer: 'peer', name: 'Mira', guest: true });
+    state.messages.set([
+      { id: 'one', roomId: 'room', senderId: 'peer', text: 'Hi there', createdAt: '2026-12-13T10:00:00Z' },
+      { id: 'two', roomId: 'room', senderId: 'me', text: 'Hello Mira', createdAt: '2026-12-13T10:01:00Z' },
+    ]);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.guest-identity')?.textContent).toContain('Temporary chat');
+    expect(host.querySelector('.guest-messages .mine')?.textContent).toContain('Hello Mira');
+    expect(host.querySelector('.guest-messages li:not(.mine)')?.textContent).toContain('Hi there');
+    expect(host.querySelector('.options-popover')).toBeNull();
+    host.querySelector<HTMLButtonElement>('[aria-label="Chat options"]')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('.options-popover')?.textContent).toContain('Report');
+    expect(host.querySelector('.options-popover')?.textContent).toContain('Block');
   });
 });
