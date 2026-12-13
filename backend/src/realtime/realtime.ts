@@ -9,18 +9,23 @@ import { gender, id, interests, parse } from '../validation';
 import { compatible, type MatchProfile } from './match';
 
 type Room = { id: string; members: [string, string]; guest: boolean };
-type Call = { id: string; room: Room; from: string; to: string; kind: 'audio' | 'video'; accepted: boolean; timer?: NodeJS.Timeout };
+type Call = { id: string; room: Room; from: string; to: string; kind: 'audio' | 'video'; accepted: boolean;
+  timer?: NodeJS.Timeout; upgrade?: { id: string; from: string; timer: NodeJS.Timeout } };
+type MatchOffer = { id: string; actors: [string, string]; names: [string, string]; sockets: [Socket, Socket];
+  guest: boolean; channel: 'text' | 'audio'; accepted: Set<string>; expiresAt: number; timer: NodeJS.Timeout };
 const empty = z.object({});
 const roomRef = z.object({ roomId: id });
 const callRef = z.object({ callId: id });
 const matchInput = z.object({
   mode: z.enum(['random', 'interests']), interests, preference: gender.nullable(),
+  channel: z.enum(['text', 'audio']).default('text'),
 });
 
 @Injectable()
 export class Realtime implements OnModuleDestroy {
   private io?: Server;
-  private readonly queue = new Map<string, { socket: Socket; profile: MatchProfile; nickname?: string }>();
+  private readonly queue = new Map<string, { socket: Socket; profile: MatchProfile; nickname: string }>();
+  private readonly offers = new Map<string, MatchOffer>();
   private readonly guestRooms = new Map<string, Room>();
   private readonly calls = new Map<string, Call>();
   private readonly callByActor = new Map<string, string>();
@@ -49,6 +54,8 @@ export class Realtime implements OnModuleDestroy {
       }).catch(() => {});
     });
     this.social.events.on('block', (actor, target) => {
+      const offer = this.offers.get(actor);
+      if (offer?.actors.includes(target)) this.finishOffer(offer, 'The match is no longer available.');
       const call = this.activeCall(actor);
       if (call && [call.from, call.to].includes(target)) this.endCall(call, 'blocked');
       const room = this.guestRooms.get(actor);
@@ -72,7 +79,11 @@ export class Realtime implements OnModuleDestroy {
 
   onModuleDestroy() {
     clearInterval(this.heartbeat);
-    for (const call of this.calls.values()) clearTimeout(call.timer);
+    for (const offer of this.offers.values()) clearTimeout(offer.timer);
+    for (const call of this.calls.values()) {
+      clearTimeout(call.timer);
+      clearTimeout(call.upgrade?.timer);
+    }
     void this.io?.close();
   }
 
@@ -106,7 +117,13 @@ export class Realtime implements OnModuleDestroy {
       });
     };
     on('discover', matchInput, options => this.serial(() => this.discover(socket, session, options)), 20);
-    on('cancel-discovery', empty, () => this.serial(() => { this.cancel(actor, socket); }));
+    on('cancel-discovery', empty, () => this.serial(() => {
+      this.cancel(actor, socket);
+      const offer = this.offers.get(actor);
+      if (offer) this.finishOffer(offer, 'The match was cancelled.');
+    }));
+    on('match-respond', z.object({ matchId: id, accept: z.boolean() }),
+      response => this.serial(() => this.respondToMatch(actor, response.matchId, response.accept)), 20);
     on('leave-guest', empty, () => { const room = this.guestRooms.get(actor); if (room) this.endGuest(room); });
     on('message', roomRef.extend({ text: z.string().trim().min(1).max(2000) }), async ({ roomId, text }) => {
       const room = await this.room(session, roomId);
@@ -143,11 +160,7 @@ export class Realtime implements OnModuleDestroy {
       const room = await this.room(session, roomId);
       const to = this.peer(room, actor);
       if (!this.online(to) || this.activeCall(actor) || this.activeCall(to)) throw new ForbiddenException('A call is already in progress or the recipient is offline.');
-      const call: Call = { id: randomUUID(), room, from: actor, to, kind, accepted: false };
-      call.timer = setTimeout(() => this.endCall(call, 'unanswered'), 30_000);
-      this.calls.set(call.id, call);
-      this.callByActor.set(actor, call.id);
-      this.callByActor.set(to, call.id);
+      const call = this.createCall(room, actor, to, kind);
       this.emit([to], 'call-incoming', this.callInfo(call));
       return this.callInfo(call);
     }, 12);
@@ -157,16 +170,52 @@ export class Realtime implements OnModuleDestroy {
       await this.room(session, call.room.id);
       if (this.calls.get(callId) !== call || call.accepted) throw new ForbiddenException('The call is no longer pending.');
       if (!accepted) return this.endCall(call, 'declined');
-      clearTimeout(call.timer);
-      call.accepted = true;
-      call.timer = setTimeout(() => this.endCall(call, 'time limit reached'), 4 * 3600_000);
-      call.timer.unref();
-      this.emit(call.room.members, 'call-ready', { ...this.callInfo(call), iceServers: this.iceServers() });
+      this.activateCall(call);
     }, 20);
     on('call-end', callRef, ({ callId }) => {
       const call = this.calls.get(callId);
       if (call?.room.members.includes(actor)) this.endCall(call, 'ended');
     }, 30);
+    on('call-upgrade', callRef, async ({ callId }) => {
+      const call = this.calls.get(callId);
+      if (!call?.accepted || call.kind !== 'audio' || call.room.guest || !call.room.members.includes(actor) || call.upgrade) {
+        throw new ForbiddenException('Video is unavailable for this call.');
+      }
+      await this.room(session, call.room.id);
+      if (this.calls.get(callId) !== call || call.kind !== 'audio' || call.upgrade) {
+        throw new ForbiddenException('A video request is already pending or the call ended.');
+      }
+      const id = randomUUID();
+      const timer = setTimeout(() => this.finishUpgrade(call, 'unanswered'), 30_000);
+      timer.unref();
+      call.upgrade = { id, from: actor, timer };
+      this.emit(call.room.members, 'call-upgrade-pending', { callId, upgradeId: id, from: actor });
+    }, 15);
+    on('call-upgrade-respond', callRef.extend({ upgradeId: id, accepted: z.boolean() }),
+      async ({ callId, upgradeId, accepted }) => {
+        const call = this.calls.get(callId);
+        if (!call?.upgrade || call.upgrade.id !== upgradeId || !call.room.members.includes(actor)) {
+          throw new ForbiddenException('There is no pending video request.');
+        }
+        if (call.upgrade.from === actor) {
+          if (accepted) throw new ForbiddenException('Only the recipient can accept video.');
+          this.finishUpgrade(call, 'cancelled');
+          return;
+        }
+        await this.room(session, call.room.id);
+        if (this.calls.get(callId) !== call || call.upgrade?.id !== upgradeId) {
+          throw new ForbiddenException('The video request expired.');
+        }
+        this.finishUpgrade(call, accepted ? 'accepted' : 'declined');
+      }, 20);
+    on('call-camera', callRef.extend({ enabled: z.boolean() }), async ({ callId, enabled }) => {
+      const call = this.calls.get(callId);
+      if (!call?.accepted || call.kind !== 'video' || !call.room.members.includes(actor)) {
+        throw new ForbiddenException('There is no active video call.');
+      }
+      await this.room(session, call.room.id);
+      if (this.calls.get(callId) === call) this.emit([this.peer(call.room, actor)], 'call-camera', { callId, enabled });
+    }, 24);
     on('call-signal', callRef.extend({
       signal: z.union([
         z.object({ type: z.enum(['offer', 'answer']), sdp: z.string().max(24_000) }),
@@ -185,6 +234,8 @@ export class Realtime implements OnModuleDestroy {
 
     socket.on('disconnect', () => {
       this.cancel(actor, socket);
+      const offer = this.offers.get(actor);
+      if (offer?.sockets.includes(socket)) this.finishOffer(offer, 'The other person disconnected.');
       if (this.online(actor)) return;
       const room = this.guestRooms.get(actor);
       if (room) this.endGuest(room);
@@ -205,6 +256,7 @@ export class Realtime implements OnModuleDestroy {
 
   private async discover(socket: Socket, session: Session, options: z.infer<typeof matchInput>) {
     const { actor, kind } = session;
+    if (this.offers.has(actor) || this.activeCall(actor)) throw new ForbiddenException('Finish your current match or call first.');
     if (this.guestRooms.has(actor)) throw new ForbiddenException('Leave the current conversation before searching.');
     const member = kind === 'member' ? await this.social.profile(actor) : null;
     const profile: MatchProfile = { ...options, actor, kind, gender: kind === 'guest' ? session.profile.gender : member?.gender ?? null };
@@ -213,32 +265,123 @@ export class Realtime implements OnModuleDestroy {
     this.queue.delete(actor);
     for (const [other, entry] of this.queue) {
       if (!entry.socket.connected) { this.queue.delete(other); continue; }
-      if (!compatible(profile, entry.profile)) continue;
+      if (!compatible(profile, entry.profile) || this.activeCall(other)) continue;
       if (kind === 'member' && await this.social.blocked(actor, other)) continue;
       if (kind === 'guest' && (await this.social.store.redis.sismember('ts:guest-block:' + actor, other)
         || await this.social.store.redis.sismember('ts:guest-block:' + other, actor))) continue;
       if (!entry.socket.connected || this.queue.get(other) !== entry) continue;
       if (!socket.connected) return { waiting: false };
-      const keys = pair(actor, other);
-      const saved = kind === 'member' ? await this.social.store.db.conversation.upsert({
-        where: { firstId_secondId: keys }, create: keys, update: {},
-      }) : null;
-      if (!entry.socket.connected || !socket.connected) continue;
-      const room: Room = { id: saved?.id ?? randomUUID(), members: [actor, other], guest: kind === 'guest' };
+      if (this.activeCall(actor)) throw new ForbiddenException('Finish your current call first.');
+      if (this.activeCall(other)) continue;
       this.queue.delete(other);
-      if (room.guest) for (const participant of room.members) this.guestRooms.set(participant, room);
-      const names = kind === 'guest'
-        ? [session.profile.nickname, entry.nickname ?? 'Guest']
-        : [member?.name ?? 'Member', (await this.social.profile(other)).name];
-      room.members.forEach((participant, index) => this.emit([participant], 'match', {
-        id: room.id, guest: room.guest, peer: room.members[1 - index], name: names[1 - index],
-      }));
+      const matchId = randomUUID();
+      const expiresAt = Date.now() + 25_000;
+      const timer = setTimeout(() => {
+        const open = this.offers.get(actor);
+        if (open?.id === matchId) this.finishOffer(open, 'The match request expired.');
+      }, 25_000);
+      timer.unref();
+      const offer: MatchOffer = {
+        id: matchId, actors: [actor, other], sockets: [socket, entry.socket],
+        names: [kind === 'guest' ? session.profile.nickname : member?.name ?? 'Member', entry.nickname],
+        guest: kind === 'guest', channel: options.channel, accepted: new Set(), expiresAt, timer,
+      };
+      offer.actors.forEach((participant, index) => {
+        this.offers.set(participant, offer);
+        this.emit([participant], 'match-offered', {
+          id: matchId, name: offer.names[1 - index], channel: offer.channel, expiresAt,
+        });
+      });
       return { waiting: false };
     }
+    if (this.activeCall(actor)) throw new ForbiddenException('Finish your current call first.');
     if (socket.connected) {
-      this.queue.set(actor, { socket, profile, nickname: kind === 'guest' ? session.profile.nickname : undefined });
+      this.queue.set(actor, { socket, profile, nickname: kind === 'guest' ? session.profile.nickname : member?.name ?? 'Member' });
     }
     return { waiting: socket.connected };
+  }
+
+  private finishOffer(offer: MatchOffer, reason?: string) {
+    clearTimeout(offer.timer);
+    for (const actor of offer.actors) {
+      if (this.offers.get(actor) === offer) this.offers.delete(actor);
+    }
+    if (reason) this.emit(offer.actors, 'match-closed', { id: offer.id, reason });
+  }
+
+  private async respondToMatch(actor: string, matchId: string, accept: boolean) {
+    const offer = this.offers.get(actor);
+    if (!offer || offer.id !== matchId) throw new ForbiddenException('This match is no longer available.');
+    if (Date.now() >= offer.expiresAt) return this.finishOffer(offer, 'The match request expired.');
+    if (!accept) return this.finishOffer(offer, 'The match was skipped.');
+    const [a, b] = offer.actors;
+    offer.accepted.add(actor);
+    if (offer.accepted.size < 2) return;
+    if (offer.sockets.some(socket => !socket.connected) || offer.actors.some(id => this.activeCall(id))) {
+      this.finishOffer(offer, 'The other person is no longer available.');
+      return;
+    }
+
+    try {
+      const keys = pair(a, b);
+      let savedId: string | undefined;
+      if (!offer.guest) {
+        await this.social.canContact(a, b);
+        if (this.offers.get(actor) !== offer) return;
+        if (offer.sockets.some(socket => !socket.connected) || offer.actors.some(id => this.activeCall(id))) {
+          this.finishOffer(offer, 'The other person is no longer available.');
+          return;
+        }
+        savedId = (await this.social.store.db.conversation.upsert({
+          where: { firstId_secondId: keys }, create: keys, update: {},
+        })).id;
+      }
+      if (this.offers.get(actor) !== offer) return;
+      if (offer.sockets.some(socket => !socket.connected) || offer.actors.some(id => this.activeCall(id))) {
+        this.finishOffer(offer, 'The other person is no longer available.');
+        return;
+      }
+      this.finishOffer(offer);
+      const room: Room = { id: savedId ?? randomUUID(), members: offer.actors, guest: offer.guest };
+      if (room.guest) for (const participant of room.members) this.guestRooms.set(participant, room);
+      room.members.forEach((participant, index) => this.emit([participant], 'match', {
+        id: room.id, guest: room.guest, peer: room.members[1 - index], name: offer.names[1 - index],
+      }));
+      if (offer.channel === 'audio') this.activateCall(this.createCall(room, a, b, 'audio'));
+    } catch {
+      if (this.offers.get(actor) === offer) this.finishOffer(offer, 'The match could not be opened. Try again.');
+    }
+  }
+
+  private createCall(room: Room, from: string, to: string, kind: Call['kind']) {
+    const call: Call = { id: randomUUID(), room, from, to, kind, accepted: false };
+    for (const actor of room.members) {
+      if (this.queue.delete(actor)) this.emit([actor], 'discovery-stopped', null);
+      const offer = this.offers.get(actor);
+      if (offer) this.finishOffer(offer, 'The other person is no longer available.');
+      this.callByActor.set(actor, call.id);
+    }
+    this.calls.set(call.id, call);
+    call.timer = setTimeout(() => this.endCall(call, 'unanswered'), 30_000);
+    call.timer.unref();
+    return call;
+  }
+
+  private activateCall(call: Call) {
+    clearTimeout(call.timer);
+    call.accepted = true;
+    call.timer = setTimeout(() => this.endCall(call, 'time limit reached'), 4 * 3600_000);
+    call.timer.unref();
+    this.emit(call.room.members, 'call-ready', { ...this.callInfo(call), iceServers: this.iceServers() });
+  }
+
+  private finishUpgrade(call: Call, result: 'accepted' | 'declined' | 'cancelled' | 'unanswered') {
+    const upgrade = call.upgrade;
+    if (!upgrade) return;
+    clearTimeout(upgrade.timer);
+    call.upgrade = undefined;
+    if (result === 'accepted') call.kind = 'video';
+    this.emit(call.room.members, 'call-upgrade-result', { callId: call.id, upgradeId: upgrade.id, result });
   }
 
   private peer(room: Room, actor: string) { return room.members[0] === actor ? room.members[1] : room.members[0]; }
@@ -266,11 +409,12 @@ export class Realtime implements OnModuleDestroy {
   private activeCall(actor: string) { return this.calls.get(this.callByActor.get(actor) ?? ''); }
 
   private callInfo(call: Call) {
-    return { id: call.id, roomId: call.room.id, from: call.from, to: call.to, kind: call.kind };
+    return { id: call.id, roomId: call.room.id, from: call.from, to: call.to, kind: call.kind, canVideo: !call.room.guest };
   }
 
   private endCall(call: Call, reason: string) {
     clearTimeout(call.timer);
+    clearTimeout(call.upgrade?.timer);
     this.calls.delete(call.id);
     this.callByActor.delete(call.from);
     this.callByActor.delete(call.to);

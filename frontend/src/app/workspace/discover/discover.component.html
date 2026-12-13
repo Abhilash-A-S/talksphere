@@ -1,4 +1,25 @@
-@if (state.waiting()) {
+@if (state.matchOffer(); as offer) {
+  <section class="offer" aria-labelledby="offer-title">
+    <div class="orbit" aria-hidden="true"><span>{{ offer.name.charAt(0).toUpperCase() }}</span></div>
+    @if (state.acceptedOffer()) {
+      <div role="status"><h1 id="offer-title">Waiting for the other person…</h1><p>{{ offer.name }} still needs to accept.</p></div>
+    } @else {
+      <div role="status"><h1 id="offer-title">Match found</h1><p>Start a {{ offer.channel }} chat with <strong>{{ offer.name }}</strong>?</p></div>
+    }
+    @if (offer.channel === 'audio') { <p>Your microphone turns on after you both join.</p> }
+    <p class="offer-time">Expires in {{ secondsLeft() }} seconds</p>
+    <div class="offer-actions">
+      @if (!state.acceptedOffer()) {
+        <button class="primary" type="button" [disabled]="deciding() || secondsLeft() === 0" (click)="decide(offer, true)">
+          {{ offer.channel === 'audio' ? 'Join audio' : 'Accept match' }}
+        </button>
+      }
+      <button class="outline" type="button" [disabled]="deciding()" (click)="decide(offer, false)">
+        {{ state.acceptedOffer() ? 'Cancel match' : 'Skip' }}
+      </button>
+    </div>
+  </section>
+} @else if (state.waiting()) {
   <section class="status-card waiting" aria-labelledby="waiting-title">
     <p class="search-label">{{ searchLabel() }}</p>
     <div class="status-body">
@@ -7,7 +28,7 @@
       </div>
       <div role="status">
         <h1 id="waiting-title">Looking for someone to chat with…</h1>
-        <p>Your chat opens when a match is found.</p>
+        <p>You’ll be asked to accept when a match is found.</p>
       </div>
       <button type="button" class="outline" [disabled]="cancelling()" (click)="cancel()">
         {{ cancelling() ? 'Cancelling…' : 'Cancel search' }}
@@ -18,6 +39,12 @@
   <section class="discover-form" aria-labelledby="discover-title">
     <h1 id="discover-title">Find someone to chat with</h1>
     <form #searchForm="ngForm" (ngSubmit)="search(searchForm)">
+      <fieldset class="channel" aria-label="Conversation type">
+        <label [class.selected]="channel() === 'text'"><input type="radio" name="channel" value="text"
+          [ngModel]="channel()" (ngModelChange)="channel.set($event)">Text chat</label>
+        <label [class.selected]="channel() === 'audio'"><input type="radio" name="channel" value="audio"
+          [ngModel]="channel()" (ngModelChange)="channel.set($event)">Audio chat</label>
+      </fieldset>
       <fieldset class="modes">
         <legend class="visually-hidden">Matching mode</legend>
         <label class="mode" [class.selected]="mode() === 'random'">
@@ -71,7 +98,7 @@
         </span>
       </label>
 
-      <button class="primary find" type="submit" [disabled]="!state.live.connected() || !!validation()">Find a match</button>
+      <button class="primary find" type="submit" [disabled]="!state.live.connected() || !!validation() || !!state.current()?.guest">{{ channel() === 'audio' ? 'Find an audio chat' : 'Find a text chat' }}</button>
     </form>
   </section>
 }

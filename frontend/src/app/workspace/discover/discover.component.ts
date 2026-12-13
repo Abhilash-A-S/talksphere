@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule, type NgForm } from '@angular/forms';
-import { splitInterests, type Discovery, type Gender } from '../../core/models';
+import { splitInterests, type Discovery, type Gender, type MatchChannel, type MatchOffer } from '../../core/models';
 import { WorkspaceState } from '../workspace-state';
 
 @Component({
@@ -12,6 +12,13 @@ import { WorkspaceState } from '../workspace-state';
 })
 export class DiscoverComponent {
   readonly state = inject(WorkspaceState);
+  readonly channel = signal<MatchChannel>('text');
+  readonly deciding = signal(false);
+  readonly now = signal(Date.now());
+  readonly secondsLeft = computed(() => {
+    const offer = this.state.matchOffer();
+    return offer ? Math.max(0, Math.ceil((offer.expiresAt - this.now()) / 1000)) : 0;
+  });
   readonly mode = signal<Discovery['mode']>('random');
   readonly selected = signal<string[]>([]);
   readonly extraTopics = signal('');
@@ -37,8 +44,24 @@ export class DiscoverComponent {
     const search = this.searchSettings();
     if (!search) return '';
     const label = this.genders.find(choice => choice.value === search.preference)?.label ?? 'Anyone';
-    return (search.mode === 'random' ? 'Random' : 'Shared interests') + ' · ' + label;
+    return (search.channel === 'audio' ? 'Audio' : 'Text') + ' · ' + (search.mode === 'random' ? 'Random' : 'Shared interests') + ' · ' + label;
   });
+
+  constructor() {
+    effect(onCleanup => {
+      if (!this.state.matchOffer()) return;
+      this.now.set(Date.now());
+      const clock = setInterval(() => this.now.set(Date.now()), 250);
+      onCleanup(() => clearInterval(clock));
+    });
+  }
+
+  async decide(offer: MatchOffer, accept: boolean) {
+    if (this.deciding()) return;
+    this.deciding.set(true);
+    await this.state.run(() => this.state.respondToMatch(offer, accept));
+    this.deciding.set(false);
+  }
 
   toggleTopic(topic: string) {
     this.mode.set('interests');
@@ -48,6 +71,7 @@ export class DiscoverComponent {
   search(form: NgForm) {
     if (!form.valid || this.validation() || !this.state.live.connected() || this.state.waiting()) return;
     const settings = {
+      channel: this.channel(),
       mode: this.mode(),
       interests: this.mode() === 'interests' ? this.interests() : [],
       preference: this.preference(),

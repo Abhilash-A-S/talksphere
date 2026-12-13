@@ -76,12 +76,27 @@ async function seedMember(name) {
   return { id: account.id, cookie: 'ts_session=' + token };
 }
 
-async function match(a, b, names, preference = null) {
-  const options = { mode: 'interests', interests: ['QA match'], preference };
+async function offerMatch(a, b, preference = null, channel = 'text') {
+  const options = { mode: 'interests', interests: ['QA match'], preference, channel };
   assert.equal((await send(a, 'discover', options)).waiting, true);
+  const first = event(a, 'match-offered');
+  const second = event(b, 'match-offered');
+  assert.equal((await send(b, 'discover', { ...options, preference: null })).waiting, false);
+  const [offer, peerOffer] = await Promise.all([first, second]);
+  assert.equal(offer.id, peerOffer.id);
+  assert.equal(offer.channel, channel);
+  return offer;
+}
+
+async function match(a, b, names, preference = null, channel = 'text') {
+  const offer = await offerMatch(a, b, preference, channel);
   const first = event(a, 'match');
   const second = event(b, 'match');
-  assert.equal((await send(b, 'discover', { ...options, preference: null })).waiting, false);
+  let matched = false;
+  first.then(() => { matched = true; }, () => {});
+  await send(a, 'match-respond', { matchId: offer.id, accept: true });
+  assert.equal(matched, false);
+  await send(b, 'match-respond', { matchId: offer.id, accept: true });
   const [room, peer] = await Promise.all([first, second]);
   assert.equal(room.id, peer.id);
   if (names) {
@@ -118,6 +133,15 @@ test('guests match, chat and consent to audio without saving a conversation', as
   assert.deepEqual(restored.value.session.profile, { nickname: 'Alex', gender: null });
   const a = await connect(first.cookie);
   const b = await connect(second.cookie);
+  const options = { mode: 'random', interests: [], preference: null };
+  assert.equal((await send(a, 'discover', { ...options, channel: 'text' })).waiting, true);
+  assert.equal((await send(b, 'discover', { ...options, channel: 'audio' })).waiting, true);
+  await Promise.all([send(a, 'cancel-discovery'), send(b, 'cancel-discovery')]);
+  const offer = await offerMatch(a, b);
+  const skipped = event(a, 'match-closed');
+  await send(b, 'match-respond', { matchId: offer.id, accept: false });
+  assert.equal((await skipped).id, offer.id);
+  await send(a, 'match-respond', { matchId: offer.id, accept: true }, false);
   const room = await match(a, b, ['Alex', 'Mira'], 'female');
   assert.equal(room.guest, true);
   const delivery = event(b, 'message');
@@ -138,10 +162,19 @@ test('guests match, chat and consent to audio without saving a conversation', as
   const signal = event(b, 'call-signal');
   await send(a, 'call-signal', { callId: call.id, signal: { type: 'offer', sdp: 'signaling fixture' } });
   assert.equal((await signal).signal.type, 'offer');
+  const guestLeft = event(b, 'guest-ended');
+  await send(a, 'leave-guest');
+  assert.equal((await guestLeft).roomId, room.id);
+  const autoAudio = event(a, 'call-ready');
+  const rematch = await match(a, b, ['Alex', 'Mira'], null, 'audio');
+  const readyCall = await autoAudio;
+  assert.equal(readyCall.roomId, rematch.id);
+  assert.equal(readyCall.kind, 'audio');
+  assert.equal(readyCall.canVideo, false);
   const ended = event(b, 'guest-ended');
   await request('auth/logout', first.cookie, 'POST', {});
-  assert.equal((await ended).roomId, room.id);
-  await send(b, 'message', { roomId: room.id, text: 'after logout' }, false);
+  assert.equal((await ended).roomId, rematch.id);
+  await send(b, 'message', { roomId: rematch.id, text: 'after logout' }, false);
   b.close();
 });
 
@@ -163,6 +196,23 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal(room.guest, false);
   assert.equal((await request('people/' + first.id + '/avatar', second.cookie)).response.headers.get('content-type'), 'image/webp');
   assert.equal((await request('people/' + first.id + '/avatar', outsider.cookie)).response.status, 404);
+  const incoming = event(b, 'call-incoming');
+  const { id: callId } = await send(a, 'call-request', { roomId: room.id, kind: 'audio' });
+  await incoming;
+  await send(b, 'call-respond', { callId, accepted: true });
+  for (const accepted of [false, true]) {
+    const pending = event(b, 'call-upgrade-pending');
+    await send(a, 'call-upgrade', { callId });
+    const { upgradeId } = await pending;
+    await send(a, 'call-upgrade-respond', { callId, upgradeId, accepted: true }, false);
+    const result = event(a, 'call-upgrade-result');
+    await send(b, 'call-upgrade-respond', { callId, upgradeId, accepted });
+    assert.equal((await result).result, accepted ? 'accepted' : 'declined');
+  }
+  const camera = event(b, 'call-camera');
+  await send(a, 'call-camera', { callId, enabled: true });
+  assert.equal((await camera).enabled, true);
+  await send(a, 'call-end', { callId });
   const message = await send(a, 'message', { roomId: room.id, text: 'persistent message' });
   b.close();
   assert.equal((await request('conversations/' + room.id + '/messages', outsider.cookie)).response.status, 404);

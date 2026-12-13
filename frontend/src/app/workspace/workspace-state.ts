@@ -2,18 +2,22 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Api } from '../core/api';
 import { Live } from '../core/live';
 import { Media } from '../core/media';
-import type { Discovery, Message, Notice, Profile, Room, Session } from '../core/models';
+import { Sounds } from '../core/sounds';
+import type { Discovery, MatchOffer, Message, Notice, Profile, Room, Session } from '../core/models';
 
 @Injectable()
 export class WorkspaceState {
   readonly api = inject(Api);
   readonly live = inject(Live);
   readonly media = inject(Media);
+  readonly sounds = inject(Sounds);
   readonly current = signal<Room | null>(null);
   readonly rooms = signal<Room[]>([]);
   readonly messages = signal<Message[]>([]);
   readonly profile = signal<Profile | null>(null);
   readonly waiting = signal(false);
+  readonly matchOffer = signal<MatchOffer | null>(null);
+  readonly acceptedOffer = signal(false);
   readonly guestEnded = signal(false);
   readonly loadingHistory = signal(false);
   readonly more = signal(false);
@@ -26,15 +30,29 @@ export class WorkspaceState {
   async enter(session: Session) {
     const socket = this.live.open();
     this.media.bind(socket, session.actor);
+    socket.on('discovery-stopped', () => this.stopWaiting());
+    socket.on('match-offered', (offer: MatchOffer) => {
+      this.stopWaiting();
+      this.acceptedOffer.set(false);
+      this.matchOffer.set(offer);
+    });
+    socket.on('match-closed', ({ id, reason }: { id: string; reason: string }) => {
+      if (this.matchOffer()?.id !== id) return;
+      this.clearOffer();
+      this.notice.set(reason);
+    });
     socket.on('match', (room: Room) => {
       this.stopWaiting();
       this.guestEnded.set(false);
+      this.clearOffer();
       this.notice.set('');
       void this.run(() => this.openRoom(room));
       if (!room.guest) void this.run(() => this.refreshRooms());
     });
     socket.on('message', (message: Message) => {
+      const alreadyShown = this.messages().some(row => row.id === message.id);
       if (this.current()?.id === message.roomId) this.merge([message]);
+      if (!alreadyShown && message.senderId !== session.actor) this.sounds.message();
       if (session.kind === 'member') void this.run(() => this.refreshRooms());
     });
     socket.on('message-deleted', ({ roomId, messageId }: { roomId: string; messageId: string }) => {
@@ -56,6 +74,7 @@ export class WorkspaceState {
     });
     socket.on('disconnect', () => {
       this.stopWaiting();
+      this.clearOffer();
       if (this.current()?.guest) this.endGuestRoom();
     });
     socket.on('connect', () => {
@@ -78,7 +97,7 @@ export class WorkspaceState {
   }
 
   async discover(options: Discovery) {
-    if (this.waiting()) return;
+    if (this.waiting() || this.matchOffer()) return;
     this.notice.set('');
     this.guestEnded.set(false);
     const version = ++this.discoveryVersion;
@@ -97,6 +116,22 @@ export class WorkspaceState {
     const version = this.discoveryVersion;
     await this.live.send('cancel-discovery');
     if (this.discoveryVersion === version) this.stopWaiting();
+  }
+
+  async respondToMatch(offer: MatchOffer, accept: boolean) {
+    if (this.matchOffer()?.id !== offer.id || (accept && this.acceptedOffer())) return;
+    if (accept) this.acceptedOffer.set(true);
+    try {
+      await this.live.send('match-respond', { matchId: offer.id, accept });
+    } catch (error) {
+      if (this.matchOffer()?.id === offer.id && accept) this.acceptedOffer.set(false);
+      throw error;
+    }
+  }
+
+  private clearOffer() {
+    this.matchOffer.set(null);
+    this.acceptedOffer.set(false);
   }
 
   private stopWaiting() {

@@ -1,10 +1,16 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, afterRenderEffect, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { WorkspaceState } from '../workspace/workspace-state';
+import { CallPanelComponent } from './call-panel/call-panel.component';
 
 @Component({
-  selector: 'app-chat', imports: [FormsModule, DatePipe], templateUrl: './chat.component.html',
+  selector: 'app-chat',
+  host: {
+    '(document:pointerdown)': 'dismissOutside($event)',
+    '(document:keydown.escape)': 'dismissWithEscape($event)',
+  },
+  imports: [FormsModule, DatePipe, NgTemplateOutlet, CallPanelComponent], templateUrl: './chat.component.html',
   styleUrl: './chat.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ChatComponent {
@@ -13,6 +19,15 @@ export class ChatComponent {
   readonly member = input.required<boolean>();
   readonly sending = signal(false);
   readonly showReport = signal(false);
+  readonly menuOpen = signal(false);
+  readonly mobileChat = signal(false);
+  readonly newMessages = signal(false);
+  private readonly options = viewChild<ElementRef<HTMLElement>>('chatOptions');
+  private readonly optionsButton = viewChild<ElementRef<HTMLButtonElement>>('optionsButton');
+  private readonly timeline = viewChild<ElementRef<HTMLElement>>('timeline');
+  private lastRenderedRoom = '';
+  private lastRenderedMessage = '';
+  private followingLatest = true;
   readonly confirming = signal<'block' | 'clear' | null>(null);
   draft = '';
   reason = 'harassment';
@@ -22,10 +37,80 @@ export class ChatComponent {
     effect(() => {
       this.state.current()?.id;
       this.draft = '';
+      this.menuOpen.set(false);
       this.details = '';
       this.showReport.set(false);
       this.confirming.set(null);
     });
+
+    effect(() => {
+      const upgrade = this.state.media.upgrade();
+      if (!this.state.media.call() || (upgrade && upgrade.from !== this.actor())) this.mobileChat.set(false);
+    });
+
+    afterRenderEffect(() => {
+      const timeline = this.timeline()?.nativeElement;
+      const room = this.state.current();
+      const latest = this.state.messages().at(-1);
+      if (!timeline || !room?.guest) return;
+      const changedRoom = this.lastRenderedRoom !== room.id;
+      if (!changedRoom && this.lastRenderedMessage === (latest?.id ?? '')) return;
+      this.lastRenderedRoom = room.id;
+      this.lastRenderedMessage = latest?.id ?? '';
+      if (changedRoom || this.followingLatest || latest?.senderId === this.actor()) {
+        this.scrollToLatest();
+      } else {
+        this.newMessages.set(true);
+      }
+    });
+  }
+
+  guestInitial(name: string) {
+    return Array.from(name.trim())[0]?.toLocaleUpperCase() ?? 'G';
+  }
+
+  dismissOutside(event: PointerEvent) {
+    const target = event.target;
+    if (this.menuOpen() && target instanceof Node && !this.options()?.nativeElement.contains(target)) {
+      this.menuOpen.set(false);
+    }
+  }
+
+  dismissWithEscape(event: Event) {
+    if (!this.menuOpen()) return;
+    event.preventDefault();
+    this.closeOptions();
+  }
+
+  closeOptions() {
+    this.menuOpen.set(false);
+    this.optionsButton()?.nativeElement.focus();
+  }
+
+  showGuestReport() {
+    this.closeOptions();
+    this.confirming.set(null);
+    this.showReport.set(true);
+  }
+
+  showGuestBlock() {
+    this.closeOptions();
+    this.showReport.set(false);
+    this.confirming.set('block');
+  }
+
+  trackScroll() {
+    const timeline = this.timeline()?.nativeElement;
+    if (!timeline) return;
+    this.followingLatest = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 40;
+    if (this.followingLatest) this.newMessages.set(false);
+  }
+
+  scrollToLatest() {
+    const timeline = this.timeline()?.nativeElement;
+    if (timeline) timeline.scrollTop = timeline.scrollHeight;
+    this.followingLatest = true;
+    this.newMessages.set(false);
   }
 
   async send() {

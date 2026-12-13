@@ -3,18 +3,21 @@
 </ng-template>
 <ng-template #navigationLinks let-member>
   @for (item of navigation; track item.id) {
-    @if (member || item.id === 'discover') {
+    @if (member || item.id === 'discover' || (item.id === 'chats' && state.current()?.guest)) {
       <button type="button" class="nav-link" (click)="selectSection(item.id)"
+        [disabled]="item.id !== 'chats' && (!!state.media.call() || !!state.media.incoming())"
         [attr.aria-current]="section() === item.id ? 'page' : null">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
           stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="item.path"/></svg>
-        <span>{{ item.label }}</span>
+        <span>{{ !member && item.id === 'chats' ? 'Chat' : item.label }}</span>
       </button>
     }
   }
 </ng-template>
 
-<div class="workspace-page">
+<div class="workspace-page" [class.incoming-call]="state.media.incoming()"
+  [class.call-workspace]="state.media.call() && state.media.phase() !== 'ringing'"
+  [class.guest-chat-page]="state.current()?.guest && section() === 'chats'">
   @if (loading()) {
     <main class="workspace-content"><p role="status">Opening TalkSphere…</p></main>
   } @else if (state.api.session(); as session) {
@@ -33,7 +36,11 @@
     } @else {
       <header class="mobile-header">
         <ng-container [ngTemplateOutlet]="brand" />
-        <button type="button" class="sign-out" (click)="logout()">{{ session.kind === 'guest' ? 'End session' : 'Sign out' }}</button>
+        <div class="session-actions">
+          <button type="button" class="sign-out" (click)="state.sounds.toggle()"
+            [attr.aria-pressed]="state.sounds.muted()">{{ state.sounds.muted() ? 'Unmute sounds' : 'Mute sounds' }}</button>
+          <button type="button" class="sign-out" (click)="logout()">{{ session.kind === 'guest' ? 'End session' : 'Sign out' }}</button>
+        </div>
       </header>
       <aside class="sidebar">
         <ng-container [ngTemplateOutlet]="brand" />
@@ -42,6 +49,8 @@
         </nav>
         <div class="sidebar-footer">
           <span>{{ session.kind === 'guest' ? session.profile.nickname : (state.profile()?.name ?? 'Member') }}</span>
+          <button type="button" class="sign-out" (click)="state.sounds.toggle()"
+            [attr.aria-pressed]="state.sounds.muted()">{{ state.sounds.muted() ? 'Unmute sounds' : 'Mute sounds' }}</button>
           <button type="button" class="sign-out" (click)="logout()">{{ session.kind === 'guest' ? 'End session' : 'Sign out' }}</button>
         </div>
       </aside>
@@ -53,7 +62,7 @@
           <p class="banner" role="status">{{ state.live.error() || 'Connecting to live chat…' }}</p>
         }
 
-        <app-discover [hidden]="section() !== 'discover' || (session.kind === 'guest' && !!state.current()) || state.guestEnded()" />
+        <app-discover [hidden]="section() !== 'discover' || state.guestEnded() || !!state.media.call() || !!state.media.incoming()" />
 
         @if (session.kind === 'guest' && state.guestEnded()) {
           <section class="ended panel" aria-labelledby="ended-title">
@@ -67,7 +76,7 @@
           </section>
         }
 
-        @if (section() === 'chats' && session.kind === 'member') {
+        @if (section() === 'chats' && session.kind === 'member' && !state.media.call() && !state.media.incoming()) {
           <section class="panel conversation-list" aria-labelledby="chats-title">
             <h1 id="chats-title">Conversations</h1>
             @for (room of state.rooms(); track room.id) {
@@ -77,9 +86,15 @@
           </section>
         }
 
-        @if ((session.kind === 'guest' && state.current()) ||
-          (section() === 'chats' && state.current()) || state.media.incoming() || state.media.call()) {
-          <app-chat [actor]="session.actor" [member]="session.kind === 'member'" />
+        @if (session.kind === 'guest' && state.current() && section() === 'discover' && !state.media.call() && !state.media.incoming()) {
+          <section class="panel active-guest">
+            <p>Your guest chat is open.</p><button type="button" (click)="selectSection('chats')">Return to chat</button>
+          </section>
+        }
+
+        @if (state.current() || state.media.incoming() || state.media.call()) {
+          <app-chat [actor]="session.actor" [member]="session.kind === 'member'"
+            [hidden]="section() !== 'chats' && !state.media.incoming() && !state.media.call()" />
         }
 
         @if (session.kind === 'member') {

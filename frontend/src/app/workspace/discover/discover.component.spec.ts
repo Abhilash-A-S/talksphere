@@ -24,7 +24,7 @@ describe('Discover', () => {
     expect(fixture.componentInstance.mode()).toBe('interests');
     host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     fixture.detectChanges();
-    expect(discover).toHaveBeenCalledWith({ mode: 'interests', interests: ['music'], preference: null });
+    expect(discover).toHaveBeenCalledWith({ mode: 'interests', channel: 'text', interests: ['music'], preference: null });
     expect(host.querySelector('h1')?.textContent).toContain('Looking for someone');
     expect(host.querySelector('form')).toBeNull();
 
