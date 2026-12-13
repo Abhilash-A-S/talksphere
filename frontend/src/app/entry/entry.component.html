@@ -1,0 +1,68 @@
+<div class="landing" [class.light]="light()">
+  <header class="shell header">
+    <a class="brand" href="./"><span aria-hidden="true">◉</span> TalkSphere</a>
+    <button class="menu" type="button" aria-controls="landing-nav" [attr.aria-expanded]="menuOpen()"
+      (click)="menuOpen.update(open => !open)">Menu</button>
+    <nav id="landing-nav" [class.open]="menuOpen()" aria-label="Main navigation">
+      <a href="#how-it-works" (click)="menuOpen.set(false)">How It Works</a>
+      <a href="#features" (click)="menuOpen.set(false)">Features</a>
+      <a href="#safety" (click)="menuOpen.set(false)">Safety</a>
+    </nav>
+    <div class="header-actions">
+      <button type="button" class="theme" [attr.aria-label]="light() ? 'Switch to dark theme' : 'Switch to light theme'"
+        (click)="light.update(value => !value)"><span aria-hidden="true">{{ light() ? '☀' : '☾' }}</span></button>
+      <a class="header-sign-in" href="#sign-in" (click)="menuOpen.set(false)">Sign in</a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="landing-title">
+      <div>
+        <h1 id="landing-title">Great conversations start with <span>a hello.</span></h1>
+        <p class="lead">Meet new people, discover shared interests, and connect through real conversations.</p>
+        <form class="entry-actions" (submit)="$event.preventDefault(); guest()">
+          <label class="age">
+            <input type="checkbox" [checked]="adult()" (change)="adult.set($any($event.target).checked)">
+            I confirm I am 18 or older.
+          </label>
+          <button type="submit" class="action guest-action" [disabled]="busy() || !adult()"
+            aria-describedby="guest-note">
+            <span aria-hidden="true">⤨</span> Continue as Guest
+          </button>
+          <div id="sign-in">
+            @if (api.googleEnabled()) {
+              <a class="action google-action" href="/api/auth/google">Continue with Google</a>
+            } @else if (!busy()) {
+              <p class="availability">Google sign-in is unavailable on this installation.</p>
+            }
+          </div>
+          <p id="guest-note">Guest conversations are temporary.</p>
+        </form>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      </div>
+
+      @if (previewVisible()) {
+        <figure class="preview">
+          <img src="images/talksphere-preview.png" width="527" height="595"
+            alt="Illustration of TalkSphere conversations and a video call"
+            (error)="previewVisible.set(false)">
+        </figure>
+      }
+    </section>
+
+    <div class="information">
+      <section id="how-it-works">
+        <h2>How It Works</h2>
+        <p>Join as a guest or sign in with Google. Choose random discovery or match by shared interests.</p>
+      </section>
+      <section id="features">
+        <h2>Features</h2>
+        <p>Guests can text and make audio calls. Members can save conversations, add friends, and make video calls.</p>
+      </section>
+      <section id="safety">
+        <h2>Safety</h2>
+        <p>TalkSphere is for adults 18 and older. Calls require acceptance, and you can block or report a contact inside a conversation.</p>
+      </section>
+    </div>
+  </main>
+</div>

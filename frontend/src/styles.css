@@ -1,1 +1,12 @@
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button{font-family:inherit}button:focus-visible,a:focus-visible{outline:3px solid #b879ff;outline-offset:4px}a{-webkit-tap-highlight-color:transparent}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #1c2332; background: #f7f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #2446a7; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; border: 1px solid #a1aac0; border-radius: .4rem; padding: .55rem .8rem; background: white; color: #172331; }
+button:disabled { cursor: default; opacity: .55; }
+input:not([type=checkbox]), select, textarea { border: 1px solid #a1aac0; border-radius: .4rem; padding: .55rem; max-width: 100%; }
+label { display: block; }
+.panel { background: white; border: 1px solid #d9dfe7; border-radius: .6rem; padding: 1rem; }
+h1, h2, h3 { margin-top: 0; }
+[role=alert] { color: #a42232; }

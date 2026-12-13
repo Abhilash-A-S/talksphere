@@ -1,6 +1,7 @@
-import { Routes } from '@angular/router';
+import type { Routes } from '@angular/router';
 
-export const appRoutes: Routes = [
-  { path: '', loadComponent: () => import('./features/landing/landing.component').then(m => m.LandingComponent) },
+export const routes: Routes = [
+  { path: '', loadComponent: () => import('./entry/entry.component').then(m => m.EntryComponent) },
+  { path: 'app', loadComponent: () => import('./workspace/workspace.component').then(m => m.WorkspaceComponent) },
   { path: '**', redirectTo: '' },
 ];

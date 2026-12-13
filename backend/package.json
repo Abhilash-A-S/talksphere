@@ -1,1 +1,55 @@
-{"name":"backend","version":"0.1.0","private":true,"scripts":{"start:dev":"nest start --watch","build":"nest build","test":"jest --runInBand"},"dependencies":{"@nestjs/common":"^11.0.0","@nestjs/config":"^4.0.0","@nestjs/core":"^11.0.0","@nestjs/platform-express":"^11.0.0","@prisma/client":"^6.19.3","ioredis":"^5.11.1","reflect-metadata":"^0.2.2","rxjs":"^7.8.0"},"devDependencies":{"@nestjs/cli":"^11.0.0","@nestjs/testing":"^11.0.0","@types/ioredis":"^5.0.0","@types/jest":"^30.0.0","@types/node":"^22.0.0","ioredis-mock":"^8.13.1","jest":"^30.0.0","prisma":"^6.19.3","ts-jest":"^29.4.0","typescript":"~5.9.0"},"jest":{"moduleFileExtensions":["js","json","ts"],"rootDir":"src","testRegex":".*\\.spec\\.ts$","transform":{"^.+\\.(t|j)s$":"ts-jest"},"testEnvironment":"node"}}
+{
+  "name": "backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "prestart:dev": "npm run db:generate",
+    "start:dev": "nest start --watch",
+    "prebuild": "npm run db:generate",
+    "build": "nest build",
+    "pretest": "npm run db:generate",
+    "test": "jest --runInBand",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "test:flows": "node --test test/flows.cjs",
+    "moderation": "node scripts/moderation.cjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@prisma/client": "6.19.0",
+    "google-auth-library": "^10.0.0",
+    "ioredis": "^5.8.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "sharp": "^0.34.0",
+    "socket.io": "^4.8.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "jest": "^30.0.0",
+    "prisma": "6.19.0",
+    "ts-jest": "^29.4.0",
+    "typescript": "~5.9.0"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": "ts-jest"
+    },
+    "testEnvironment": "node"
+  }
+}

@@ -1,144 +1,71 @@
 generator client {
   provider = "prisma-client-js"
 }
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id              String         @id @default(uuid())
-  email           String         @unique
-  displayName     String
-  avatarUrl       String?
-  isAgeVerified   Boolean        @default(false)
-  ageVerifiedAt   DateTime?
-  birthYear       Int?
-  isOnboarded     Boolean        @default(false)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-
-  profile         Profile?
-  interests       UserInterest[]
-  sentFriendships     Friendship[]   @relation("RequesterFriends")
-  receivedFriendships Friendship[]   @relation("AddresseeFriends")
-  sentMessages        Message[]      @relation("SentMessages")
-  receivedMessages    Message[]      @relation("ReceivedMessages")
-  blockedUsers        BlockedUser[]  @relation("UserBlocker")
-  blockedBy           BlockedUser[]  @relation("UserBlocked")
-  reportsSent         Report[]       @relation("ReportsSent")
-  reportsReceived     Report[]       @relation("ReportsReceived")
-  auditLogs           AuditLog[]
-
-  @@map("users")
-}
-
-model Profile {
-  id                  String   @id @default(uuid())
-  userId              String   @unique
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bio                 String?
-  occupation          String?
-  gender              String?  // "Male", "Female", "Other", "Prefer not to say"
-  location            String?
-  showOnlineStatus    Boolean  @default(true)
-  allowFriendRequests Boolean  @default(true)
-  whoCanMessage       String   @default("friends_and_matches") // "anyone", "friends_and_matches", "none"
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
-
-  @@map("profiles")
-}
-
-model Interest {
-  id          String         @id @default(uuid())
-  name        String         @unique
-  category    String?
-  users       UserInterest[]
-
-  @@map("interests")
-}
-
-model UserInterest {
-  userId      String
-  interestId  String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  interest    Interest  @relation(fields: [interestId], references: [id], onDelete: Cascade)
-
-  @@id([userId, interestId])
-  @@map("user_interests")
-}
-
-model Friendship {
+model Account {
   id          String   @id @default(uuid())
-  requesterId String
-  addresseeId String
-  status      String   @default("PENDING") // "PENDING", "ACCEPTED", "DECLINED"
+  googleId    String   @unique
+  name        String
+  adultAt     DateTime?
+  gender      String?
+  interests   String[] @default([])
+  avatar      Bytes?
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  requester   User     @relation("RequesterFriends", fields: [requesterId], references: [id], onDelete: Cascade)
-  addressee   User     @relation("AddresseeFriends", fields: [addresseeId], references: [id], onDelete: Cascade)
-
-  @@unique([requesterId, addresseeId])
-  @@map("friendships")
 }
-
+model Conversation {
+  id        String   @id @default(uuid())
+  firstId   String
+  secondId  String
+  updatedAt DateTime @updatedAt
+  firstClearedAt DateTime?
+  secondClearedAt DateTime?
+  messages Message[]
+  @@unique([firstId, secondId])
+  @@index([firstId, updatedAt])
+  @@index([secondId, updatedAt])
+}
 model Message {
-  id          String    @id @default(uuid())
-  senderId    String
-  recipientId String
-  content     String
-  mediaUrl    String?
-  mediaType   String?   // "image", "audio"
-  readAt      DateTime?
-  createdAt   DateTime  @default(now())
-
-  sender      User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
-  recipient   User      @relation("ReceivedMessages", fields: [recipientId], references: [id], onDelete: Cascade)
-
-  @@index([senderId, recipientId])
-  @@map("messages")
-}
-
-model BlockedUser {
-  id        String   @id @default(uuid())
-  blockerId String
-  blockedId String
-  createdAt DateTime @default(now())
-
-  blocker   User     @relation("UserBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
-  blocked   User     @relation("UserBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
-
-  @@unique([blockerId, blockedId])
-  @@map("blocked_users")
-}
-
-model Report {
-  id         String   @id @default(uuid())
-  reporterId String
-  reportedId String
-  reason     String
-  details    String?
-  status     String   @default("PENDING") // "PENDING", "REVIEWED", "RESOLVED"
+  id         String @id @default(uuid())
+  roomId     String
+  senderId   String
+  text       String
   createdAt  DateTime @default(now())
-
-  reporter   User     @relation("ReportsSent", fields: [reporterId], references: [id], onDelete: Cascade)
-  reported   User     @relation("ReportsReceived", fields: [reportedId], references: [id], onDelete: Cascade)
-
-  @@map("reports")
+  room       Conversation @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  @@index([roomId, createdAt, id])
 }
-
-model AuditLog {
+model Friendship {
+  firstId     String
+  secondId    String
+  requesterId String
+  accepted    Boolean @default(false)
+  @@id([firstId, secondId])
+  @@index([secondId])
+}
+model Block {
+  ownerId  String
+  targetId String
+  @@id([ownerId, targetId])
+  @@index([targetId])
+}
+model Report {
+  id          String   @id @default(uuid())
+  reporterId  String
+  targetId    String
+  reason      String
+  details     String
+  createdAt   DateTime @default(now())
+  status      String   @default("open")
+  @@index([status, createdAt])
+}
+model Notification {
   id        String   @id @default(uuid())
-  userId    String?
-  action    String   // e.g. "AGE_VERIFICATION_AFFIRMED", "GUEST_TERMS_ACCEPTED", "USER_REPORTED"
-  ipHash    String?
-  metadata  String?  // JSON stringified payload
+  ownerId   String
+  text      String
+  readAt    DateTime?
   createdAt DateTime @default(now())
-
-  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  @@map("audit_logs")
+  @@index([ownerId, createdAt])
 }

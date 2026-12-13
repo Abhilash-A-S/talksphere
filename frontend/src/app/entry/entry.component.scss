@@ -1,0 +1,118 @@
+:host { display: block; }
+
+.landing {
+  --surface: #141224;
+  --text: #faf7ff;
+  --muted: #cec6df;
+  --accent: #d48bf7;
+  --line: #c9aaff42;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 76% 26%, #3d2064, transparent 47%), var(--surface);
+  color: var(--text);
+}
+
+.light {
+  --surface: #fbf7ff;
+  --text: #211531;
+  --muted: #51435f;
+  --accent: #7837a6;
+  --line: #7b4ba75c;
+  background: radial-gradient(ellipse at 76% 28%, #e6cdfb, transparent 48%), var(--surface);
+}
+
+.shell { width: min(1240px, calc(100% - 3rem)); margin-inline: auto; }
+.header, nav, .header-actions { display: flex; align-items: center; gap: 1.25rem; }
+.header { justify-content: space-between; padding-block: 1rem; position: relative; z-index: 1; }
+.header a { color: var(--text); text-decoration: none; }
+.header a:hover { text-decoration: underline; }
+.brand { font-size: 1.25rem; font-weight: 800; white-space: nowrap; }
+.brand span { color: var(--accent); }
+.header-actions { gap: .5rem; }
+.theme, .menu, .header-sign-in {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .45rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  background: transparent;
+  white-space: nowrap;
+}
+.theme { min-width: 44px; font-size: 1.2rem; }
+.menu { display: none; }
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: clamp(1rem, 4vw, 4rem);
+  align-items: center;
+  padding-block: clamp(2rem, 7vw, 6rem);
+}
+h1 {
+  margin-bottom: 1.25rem;
+  font-size: clamp(2rem, 4.2vw, 4.35rem);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+h1 span { color: var(--accent); }
+.lead { font-size: clamp(1.04rem, 2vw, 1.35rem); max-width: 34rem; line-height: 1.55; color: var(--muted); }
+.entry-actions { display: grid; gap: .75rem; max-width: 27rem; }
+.age { display: flex; gap: .5rem; align-items: center; min-height: 44px; }
+.age input { width: 1.2rem; height: 1.2rem; flex-shrink: 0; accent-color: #8540ca; }
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  width: 100%;
+  min-height: 52px;
+  padding: .65rem 1rem;
+  border: 1px solid transparent;
+  border-radius: .8rem;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.guest-action { color: white; background: linear-gradient(#8432d1, #6419b1); }
+.google-action { color: #241a33; background: #fff; border-color: var(--line); }
+#sign-in { scroll-margin-top: 1rem; }
+#guest-note, .availability { margin: 0; color: var(--muted); font-size: .9rem; }
+.error { color: #f5a5af; }
+.light .error { color: #a42232; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.preview { min-width: 0; margin: 0; }
+.preview img {
+  display: block;
+  width: min(100%, 527px);
+  height: auto;
+  margin-inline: auto;
+  // Exclude stray headline pixels embedded in the previous reference crop.
+  clip-path: polygon(17% 5%, 96% 5%, 96% 87%, 2% 87%, 2% 46%, 12% 32%);
+  mask-image: radial-gradient(ellipse at 51% 47%, #000 57%, transparent 75%);
+}
+
+.information { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; padding-bottom: 2rem; }
+.information section { padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; }
+.information p { margin: 0; color: var(--muted); line-height: 1.5; }
+
+@media (max-width: 720px) {
+  .shell { width: calc(100% - 2rem); }
+  .header { flex-wrap: wrap; gap: .5rem; }
+  .header-actions { margin-inline-start: auto; }
+  .menu { display: inline-flex; }
+  nav { display: none; width: 100%; order: 1; flex-direction: column; align-items: stretch; gap: 0; }
+  nav.open { display: flex; }
+  nav a { padding-block: .75rem; }
+  .hero, .information { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding-block: 1.5rem 2rem; }
+  .preview { max-width: 25rem; margin-inline: auto; }
+}
+
+@media (max-width: 355px) {
+  .header-actions { margin-inline-start: 0; }
+}

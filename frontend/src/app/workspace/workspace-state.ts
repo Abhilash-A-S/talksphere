@@ -1,0 +1,159 @@
+import { inject, Injectable, signal } from '@angular/core';
+import { Api } from '../core/api';
+import { Live } from '../core/live';
+import { Media } from '../core/media';
+import type { Discovery, Message, Notice, Profile, Room, Session } from '../core/models';
+
+@Injectable()
+export class WorkspaceState {
+  readonly api = inject(Api);
+  readonly live = inject(Live);
+  readonly media = inject(Media);
+  readonly current = signal<Room | null>(null);
+  readonly rooms = signal<Room[]>([]);
+  readonly messages = signal<Message[]>([]);
+  readonly profile = signal<Profile | null>(null);
+  readonly waiting = signal(false);
+  readonly loadingHistory = signal(false);
+  readonly more = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly accountChanged = signal(0);
+  private historyVersion = 0;
+
+  async enter(session: Session) {
+    const socket = this.live.open();
+    this.media.bind(socket, session.actor);
+    socket.on('match', (room: Room) => {
+      this.waiting.set(false);
+      this.notice.set('');
+      void this.run(() => this.openRoom(room));
+      if (!room.guest) void this.run(() => this.refreshRooms());
+    });
+    socket.on('message', (message: Message) => {
+      if (this.current()?.id === message.roomId) this.merge([message]);
+      if (session.kind === 'member') void this.run(() => this.refreshRooms());
+    });
+    socket.on('message-deleted', ({ roomId, messageId }: { roomId: string; messageId: string }) => {
+      if (this.current()?.id === roomId) this.messages.update(rows => rows.filter(row => row.id !== messageId));
+    });
+    socket.on('notification', (notice: Notice) => {
+      this.notice.set(notice.text);
+      this.accountChanged.update(value => value + 1);
+    });
+    socket.on('guest-ended', ({ roomId }: { roomId: string }) => {
+      if (this.current()?.id === roomId) this.closeRoom();
+      this.notice.set('The guest conversation ended.');
+    });
+    socket.on('contact-blocked', ({ actor, target }: { actor: string; target: string }) => {
+      if ([actor, target].includes(this.current()?.peer ?? '')) this.closeRoom();
+      if (session.kind === 'member') {
+        void this.run(() => this.refreshRooms());
+        this.accountChanged.update(value => value + 1);
+      }
+    });
+    socket.on('disconnect', () => {
+      this.waiting.set(false);
+      if (this.current()?.guest) this.closeRoom();
+    });
+    socket.on('connect', () => {
+      const room = this.current();
+      if (room && !room.guest) void this.run(() => this.openRoom(room));
+      if (session.kind === 'member') void this.run(() => this.refreshRooms());
+    });
+    socket.connect();
+    if (session.kind === 'member') this.profile.set(await this.api.request<Profile>('profile'));
+  }
+
+  async run(work: () => Promise<unknown>) {
+    this.error.set('');
+    try { await work(); }
+    catch (error) { this.error.set((error as Error).message); }
+  }
+
+  async refreshRooms() {
+    if (this.api.session()?.kind === 'member') this.rooms.set(await this.api.request<Room[]>('conversations'));
+  }
+
+  async discover(options: Discovery) {
+    if (this.waiting()) return;
+    this.notice.set('');
+    this.waiting.set(true);
+    try {
+      const result = await this.live.send<{ waiting: boolean }>('discover', options);
+      this.waiting.set(result.waiting);
+    } catch (error) { this.waiting.set(false); throw error; }
+  }
+
+  async cancel() {
+    await this.live.send('cancel-discovery');
+    this.waiting.set(false);
+  }
+
+  async openRoom(room: Room) {
+    const version = ++this.historyVersion;
+    this.current.set(room);
+    this.messages.set([]);
+    this.more.set(false);
+    this.loadingHistory.set(!room.guest);
+    if (room.guest) return;
+    try {
+      const rows = await this.api.request<Message[]>('conversations/' + room.id + '/messages');
+      if (version !== this.historyVersion) return;
+      this.merge(rows);
+      this.more.set(rows.length === 50);
+    } finally {
+      if (version === this.historyVersion) this.loadingHistory.set(false);
+    }
+  }
+
+  async older() {
+    const room = this.current();
+    const first = this.messages()[0];
+    if (!room || !first || this.loadingHistory()) return;
+    const version = this.historyVersion;
+    this.loadingHistory.set(true);
+    try {
+      const rows = await this.api.request<Message[]>('conversations/' + room.id + '/messages?before=' + first.id);
+      if (version !== this.historyVersion) return;
+      this.merge(rows);
+      this.more.set(rows.length === 50);
+    } finally { if (version === this.historyVersion) this.loadingHistory.set(false); }
+  }
+
+  async send(room: Room, text: string) {
+    const message = await this.live.send<Message>('message', { roomId: room.id, text });
+    if (this.current()?.id === room.id) this.merge([message]);
+  }
+
+  async remove(room: Room, message: Message) {
+    await this.api.request('conversations/' + room.id + '/messages/' + message.id, 'DELETE');
+    this.messages.update(rows => rows.filter(row => row.id !== message.id));
+  }
+
+  async clear(room: Room) {
+    await this.api.request('conversations/' + room.id + '/history', 'DELETE');
+    if (this.current()?.id === room.id) await this.openRoom(room);
+  }
+
+  async leave(room: Room) {
+    if (room.guest) await this.live.send('leave-guest');
+    if (this.current()?.id === room.id) this.closeRoom();
+  }
+
+  closeRoom() {
+    ++this.historyVersion;
+    this.current.set(null);
+    this.messages.set([]);
+    this.more.set(false);
+    this.loadingHistory.set(false);
+  }
+
+  private merge(more: Message[]) {
+    this.messages.update(rows => {
+      const combined = [...new Map([...rows, ...more].map(row => [row.id, row])).values()]
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      return this.current()?.guest ? combined.slice(-200) : combined;
+    });
+  }
+}

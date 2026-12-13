@@ -1,0 +1,164 @@
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { createHash, randomBytes } = require('node:crypto');
+const { PrismaClient } = require('@prisma/client');
+const Redis = require('ioredis');
+const { io } = require('socket.io-client');
+const { test, after } = require('node:test');
+
+const origin = process.env.PUBLIC_ORIGIN ?? 'http://localhost:4200';
+const server = process.env.TEST_SERVER ?? 'http://127.0.0.1:3000';
+if (process.env.TALKSPHERE_TEST_DATABASE !== 'disposable'
+    || !/^(localhost|127\.0\.0\.1)$/.test(new URL(server).hostname)) {
+  throw new Error('Use local services and a disposable database. Set TALKSPHERE_TEST_DATABASE=disposable.');
+}
+const db = new PrismaClient();
+const redis = new Redis(process.env.REDIS_URL);
+const sockets = [];
+const memberIds = [];
+const guestIds = [];
+const sessionKeys = [];
+
+after(async () => {
+  sockets.forEach(socket => socket.close());
+  const actorIds = [...memberIds, ...guestIds];
+  if (actorIds.length) {
+    const inScope = { in: actorIds };
+    await db.$transaction([
+      db.report.deleteMany({ where: { reporterId: inScope } }),
+      db.block.deleteMany({ where: { ownerId: inScope } }),
+      db.friendship.deleteMany({ where: { firstId: inScope } }),
+      db.conversation.deleteMany({ where: { firstId: inScope } }),
+      db.notification.deleteMany({ where: { ownerId: inScope } }),
+      db.account.deleteMany({ where: { id: { in: memberIds } } }),
+    ]);
+  }
+  if (sessionKeys.length) await redis.del(...sessionKeys);
+  redis.disconnect();
+  await db.$disconnect();
+});
+
+async function request(path, cookie, method = 'GET', body, allowedOrigin = origin) {
+  const response = await fetch(server + '/api/' + path, {
+    method, headers: { origin: allowedOrigin, 'x-talksphere': '1', 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let value;
+  if (response.headers.get('content-type')?.includes('json')) value = await response.json();
+  return { response, value, cookie: response.headers.get('set-cookie')?.split(';')[0] };
+}
+
+function event(socket, name) { return once(socket, name, { signal: AbortSignal.timeout(5000) }).then(([data]) => data); }
+
+async function connect(cookie) {
+  const socket = io(server, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: { origin, cookie } });
+  sockets.push(socket);
+  await Promise.race([event(socket, 'connect'), event(socket, 'connect_error').then(error => { throw error; })]);
+  return socket;
+}
+
+async function send(socket, name, data = {}, ok = true) {
+  const reply = await socket.timeout(5000).emitWithAck(name, data);
+  assert.equal(reply.ok, ok, reply.error);
+  return reply.data;
+}
+
+async function seedMember(name) {
+  // An OAuth-independent fixture only. No application route can mint this session.
+  const account = await db.account.create({
+    data: { name, googleId: 'test-' + randomBytes(16).toString('hex'), adultAt: new Date() },
+  });
+  memberIds.push(account.id);
+  const token = randomBytes(32).toString('base64url');
+  const key = 'ts:session:' + createHash('sha256').update(token).digest('hex');
+  sessionKeys.push(key);
+  await redis.set(key, JSON.stringify({ actor: account.id, adult: true, kind: 'member' }), 'EX', 600);
+  return { id: account.id, cookie: 'ts_session=' + token };
+}
+
+async function match(a, b) {
+  const options = { mode: 'interests', interests: ['QA match'], gender: null, preference: null };
+  assert.equal((await send(a, 'discover', options)).waiting, true);
+  const first = event(a, 'match');
+  const second = event(b, 'match');
+  assert.equal((await send(b, 'discover', options)).waiting, false);
+  const [room, peer] = await Promise.all([first, second]);
+  assert.equal(room.id, peer.id);
+  return room;
+}
+
+test('guests match, chat and consent to audio without saving a conversation', async () => {
+  assert.equal((await request('auth/guest', '', 'POST', { adult: false })).response.status, 400);
+  assert.equal((await request('auth/guest', '', 'POST', { adult: true }, 'https://invalid.example')).response.status, 403);
+  const first = await request('auth/guest', '', 'POST', { adult: true });
+  const second = await request('auth/guest', '', 'POST', { adult: true });
+  assert.equal(first.response.status, 201);
+  guestIds.push(first.value.actor, second.value.actor);
+  assert.match(first.response.headers.get('set-cookie'), /HttpOnly/i);
+  const a = await connect(first.cookie);
+  const b = await connect(second.cookie);
+  const room = await match(a, b);
+  assert.equal(room.guest, true);
+  const delivery = event(b, 'message');
+  const msg = await send(a, 'message', { roomId: room.id, text: 'guest message' });
+  assert.equal((await delivery).id, msg.id);
+  assert.equal(await db.message.count({ where: { senderId: first.value.actor } }), 0);
+  assert.equal(await db.conversation.count({ where: { id: room.id } }), 0);
+  assert.equal((await request('conversations', first.cookie)).response.status, 401);
+  await send(a, 'call-request', { roomId: room.id, kind: 'video' }, false);
+  const incoming = event(b, 'call-incoming');
+  const call = await send(a, 'call-request', { roomId: room.id, kind: 'audio' });
+  assert.equal((await incoming).id, call.id);
+  await send(a, 'call-signal', { callId: call.id, signal: { type: 'offer', sdp: 'premature' } }, false);
+  await send(a, 'call-respond', { callId: call.id, accepted: true }, false);
+  const ready = event(a, 'call-ready');
+  await send(b, 'call-respond', { callId: call.id, accepted: true });
+  assert.equal((await ready).id, call.id);
+  const signal = event(b, 'call-signal');
+  await send(a, 'call-signal', { callId: call.id, signal: { type: 'offer', sdp: 'signaling fixture' } });
+  assert.equal((await signal).signal.type, 'offer');
+  const ended = event(b, 'guest-ended');
+  await request('auth/logout', first.cookie, 'POST', {});
+  assert.equal((await ended).roomId, room.id);
+  await send(b, 'message', { roomId: room.id, text: 'after logout' }, false);
+  b.close();
+});
+
+test('members can save profiles and chat, accept friendship, delete, report, and block', async () => {
+  const first = await seedMember('First');
+  const second = await seedMember('Second');
+  const outsider = await seedMember('Outsider');
+  const a = await connect(first.cookie);
+  const b = await connect(second.cookie);
+  const profile = await request('profile', first.cookie, 'PATCH', { name: 'First', gender: 'female', interests: ['FILM', 'film'] });
+  assert.deepEqual(profile.value.interests, ['film']);
+  const validPng = await require('sharp')({
+    create: { width: 4, height: 4, channels: 3, background: '#572ea3' },
+  }).png().toBuffer();
+  const avatar = await request('profile/avatar', first.cookie, 'PUT', { base64: validPng.toString('base64') });
+  assert.equal(avatar.response.status, 200, JSON.stringify(avatar.value));
+  assert.equal(avatar.value.hasAvatar, true);
+  const room = await match(a, b);
+  assert.equal(room.guest, false);
+  assert.equal((await request('people/' + first.id + '/avatar', second.cookie)).response.headers.get('content-type'), 'image/webp');
+  assert.equal((await request('people/' + first.id + '/avatar', outsider.cookie)).response.status, 404);
+  const message = await send(a, 'message', { roomId: room.id, text: 'persistent message' });
+  b.close();
+  assert.equal((await request('conversations/' + room.id + '/messages', outsider.cookie)).response.status, 404);
+  assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).value[0].id, message.id);
+  assert.equal((await request('conversations/' + room.id + '/messages/' + message.id, second.cookie, 'DELETE')).response.status, 404);
+  await request('friends/' + second.id, first.cookie, 'POST', {});
+  assert.equal((await request('friends/' + second.id, first.cookie, 'PATCH')).response.status, 404);
+  assert.equal((await request('friends/' + first.id, second.cookie, 'PATCH')).response.status, 200);
+  assert.equal((await request('friends', first.cookie)).value[0].accepted, true);
+  assert.ok((await request('notifications', second.cookie)).value.some(notice => notice.text.includes('friend request')));
+  const deleted = await request('conversations/' + room.id + '/messages/' + message.id, first.cookie, 'DELETE');
+  assert.equal(deleted.response.status, 200);
+  assert.equal(await db.message.count({ where: { id: message.id } }), 0);
+  const report = await send(a, 'report', { roomId: room.id, reason: 'spam', details: 'QA report' });
+  assert.equal((await db.report.findUnique({ where: { id: report.id } })).targetId, second.id);
+  await send(a, 'block', { roomId: room.id });
+  assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).response.status, 403);
+  assert.equal((await request('friends', second.cookie)).value.length, 0);
+  assert.equal((await request('blocks/' + second.id, first.cookie, 'DELETE')).response.status, 200);
+});

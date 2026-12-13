@@ -1,0 +1,47 @@
+<section class="panel">
+  <h2>Profile</h2>
+  @if (state.profile(); as profile) {
+    @if (profile.hasAvatar || avatarVersion()) {
+      <img [src]="profile.avatarUrl + '?v=' + avatarVersion()" alt="Your profile photo" width="64" height="64">
+    }
+    <label>Profile photo (JPEG, PNG or WebP, up to 1 MB)
+      <input type="file" accept="image/jpeg,image/png,image/webp" (change)="avatar($event)">
+    </label>
+  }
+  <form (ngSubmit)="save()">
+    <label>Display name <input name="name" [(ngModel)]="name" required minlength="2" maxlength="60"></label>
+    <label>Profile gender (optional)
+      <select name="gender" [(ngModel)]="gender">
+        <option [ngValue]="null">Prefer not to say</option>
+        @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
+      </select>
+    </label>
+    <label>Interests, separated by commas <input name="interests" [(ngModel)]="interests" maxlength="400"></label>
+    <button type="submit" [disabled]="saving()">Save profile</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>Friends and requests</h2>
+  @for (friend of friends(); track friend.peer) {
+    <div class="row">
+      <span>{{ friend.name }} · {{ friend.accepted ? 'Friend' : friend.incoming ? 'Incoming request' : 'Request sent' }}</span>
+      @if (friend.incoming && !friend.accepted) {
+        <button type="button" (click)="update('friends/' + friend.peer, 'PATCH')">Accept request</button>
+      }
+      <button type="button" (click)="update('friends/' + friend.peer, 'DELETE')">{{ friend.accepted ? 'Remove friend' : friend.incoming ? 'Decline request' : 'Cancel request' }}</button>
+    </div>
+  } @empty { <p>No friends or pending requests.</p> }
+</section>
+<section class="panel">
+  <h2>Notifications</h2>
+  @if (notices().length) { <button type="button" (click)="update('notifications', 'PATCH')">Mark all as read</button> }
+  @for (notice of notices(); track notice.id) {
+    <p>{{ notice.text }} · {{ notice.createdAt | date:'short' }} @if (!notice.readAt) { <strong>Unread</strong> }</p>
+  } @empty { <p>No notifications yet.</p> }
+</section>
+<section class="panel">
+  <h2>Blocked contacts</h2>
+  @for (block of blocks(); track block.peer) {
+    <div class="row">{{ block.name }} <button type="button" (click)="update('blocks/' + block.peer, 'DELETE')">Unblock</button></div>
+  } @empty { <p>No blocked contacts.</p> }
+</section>
