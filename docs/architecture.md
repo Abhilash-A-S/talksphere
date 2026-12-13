@@ -1,16 +1,10 @@
-# TalkSphere V2 — architecture baseline
+# TalkSphere V2 architecture
 
-- Frontend: Angular, responsive standalone components
-- Backend: NestJS modular monolith; REST + Socket.IO (future milestone)
-- Persistent data: PostgreSQL + Prisma (planned; not yet connected)
-- Ephemeral data: Redis guest sessions, matching, presence (planned; not yet connected)
-- Authentication: Google OIDC for registered users (planned)
-- Media: WebRTC with STUN/TURN and explicit call acceptance (planned)
-- Guest: session-only text/audio; no permanent chat storage
-- Registered: persistent messaging, audio/video, mutual friendships, reports and blocks
-- Discovery: random/interest-based, optional gender preference, mutual eligibility checks
-- 18+ platform: age assurance and jurisdiction-specific legal review required before launch
-- Security: socket/event authorization, participant checks, rate limits, safe uploads, privacy and deletion workflows
+Angular 21 uses lazy standalone pages with OnPush change detection. The entry page handles session startup. The workspace composes discovery, chat and account controls. An API service handles authenticated HTTP requests, and Socket.IO and media services handle realtime events and WebRTC lifecycle.
 
-## Milestone definition
-The current starter only proves the Angular-to-NestJS HTTP connection. Infrastructure services are defined but not wired into backend modules. No feature should be described as operational until implemented and tested.
+NestJS 11 is a modular monolith. Identity owns Google OAuth and opaque sessions, Social owns the member profile, durable conversations, friendships, notifications and moderation, and Realtime owns matchmaking, message delivery and consent-gated call signaling. Prisma owns database access. Caddy serves Angular and proxies API and WebSocket requests on the same origin.
+
+- **PostgreSQL** holds member profiles and avatars, membership of saved conversations, member messages, friendships, member blocks, notifications and explicit moderation reports.
+- **Redis** holds short-lived sessions, one-time OAuth state, guest blocks and rate limits. Guest messages and media are never stored there.
+- **Live state** is process-local. For horizontal scaling, move discovery, membership and call state into shared coordination, then add a Socket.IO adapter. A guest disconnect ends the temporary conversation. A reconnecting member can fetch durable history.
+- **Signaling** verifies session eligibility and room membership. A recipient must actively accept before signaling is relayed. Guests may request audio only. Browsers handle media and open devices after acceptance. TURN can relay media when a direct connection fails.

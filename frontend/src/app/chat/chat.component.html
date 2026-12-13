@@ -1,0 +1,68 @@
+<section class="panel">
+  @if (state.media.incoming(); as incoming) {
+    <div class="controls" role="status">
+      Incoming {{ incoming.kind }} call
+      <button type="button" (click)="state.run(state.media.respond.bind(state.media, true))">Accept</button>
+      <button type="button" (click)="state.run(state.media.respond.bind(state.media, false))">Decline</button>
+    </div>
+  }
+  @if (state.media.status()) { <p role="status">{{ state.media.status() }}</p> }
+  @if (state.media.call(); as call) {
+    <button type="button" (click)="state.run(state.media.end.bind(state.media))">End call</button>
+    @if (state.media.remote(); as stream) {
+      @if (call.kind === 'video') { <video autoplay playsinline controls [srcObject]="stream"></video> }
+      @else { <audio autoplay controls [srcObject]="stream"></audio> }
+    }
+  }
+  @if (state.current(); as room) {
+    <h2>{{ room.name }}</h2>
+    @if (room.guest) { <p>This conversation is temporary.</p> }
+    <div class="controls">
+      <button type="button" (click)="state.run(state.leave.bind(state, room))">{{ room.guest ? 'End conversation' : 'Close chat' }}</button>
+      <button type="button" [disabled]="!state.live.connected() || state.media.call() || state.media.incoming()" (click)="state.run(state.media.request.bind(state.media, room.id, 'audio'))">Request audio call</button>
+      @if (member()) {
+        <button type="button" [disabled]="!state.live.connected() || state.media.call() || state.media.incoming()" (click)="state.run(state.media.request.bind(state.media, room.id, 'video'))">Request video call</button>
+        <button type="button" (click)="friend()">Send friend request</button>
+        <button type="button" (click)="confirming.set('clear')">Clear my history</button>
+      }
+      <button type="button" (click)="confirming.set('block')">Block</button>
+      <button type="button" (click)="showReport.set(!showReport())">Report</button>
+    </div>
+    @if (confirming(); as action) {
+      <div class="controls">
+        <p>{{ action === 'block' ? 'Block this contact?' : 'Clear your view of this conversation?' }}</p>
+        @if (action === 'block') { <button type="button" (click)="moderate('block')">Confirm block</button> }
+        @else { <button type="button" (click)="confirming.set(null); state.run(state.clear.bind(state, room))">Confirm clear</button> }
+        <button type="button" (click)="confirming.set(null)">Cancel</button>
+      </div>
+    }
+    @if (showReport()) {
+      <form class="controls" (ngSubmit)="moderate('report')">
+        <label>Reason
+          <select name="reason" [(ngModel)]="reason">
+            <option value="harassment">Harassment</option><option value="sexual_content">Sexual content</option>
+            <option value="spam">Spam</option><option value="underage">Suspected underage user</option><option value="other">Other</option>
+          </select>
+        </label>
+        <label>Details (optional) <textarea name="details" [(ngModel)]="details" maxlength="1000"></textarea></label>
+        <button type="submit">Submit report</button>
+      </form>
+    }
+    @if (state.more()) { <button type="button" [disabled]="state.loadingHistory()" (click)="state.run(state.older.bind(state))">Load older messages</button> }
+    <ol class="messages" aria-label="Conversation messages">
+      @for (message of state.messages(); track message.id) {
+        <li>
+          <span>{{ message.senderId === actor() ? 'You' : room.name }} · {{ message.createdAt | date:'shortTime' }}</span>
+          <p>{{ message.text }}</p>
+          @if (member() && message.senderId === actor()) {
+            <button type="button" (click)="state.run(state.remove.bind(state, room, message))">Delete message</button>
+          }
+        </li>
+      } @empty { <li>{{ state.loadingHistory() ? 'Loading messages…' : 'No messages yet.' }}</li> }
+    </ol>
+    <form class="controls" (ngSubmit)="send()">
+      <label class="compose">Message <input name="message" [(ngModel)]="draft" maxlength="2000" required autocomplete="off"></label>
+      <button type="submit" [disabled]="!state.live.connected() || sending() || !draft.trim()">Send</button>
+    </form>
+  } @else { <p>Find a match or open a conversation to start chatting.</p> }
+</section>

@@ -1,0 +1,69 @@
+<header>
+  <h1>TalkSphere</h1>
+  @if (state.api.session()) { <button type="button" (click)="logout()">Sign out</button> }
+</header>
+<main>
+  @if (state.error()) { <p role="alert">{{ state.error() }}</p> }
+  @if (state.notice()) { <p role="status">{{ state.notice() }}</p> }
+  @if (loading()) { <p role="status">Opening TalkSphere…</p> }
+  @else if (state.api.session(); as session) {
+    @if (!session.adult) {
+      <section class="panel">
+        <h2>Confirm your eligibility</h2>
+        <label><input type="checkbox" [checked]="confirmed()" (change)="confirmed.set($any($event.target).checked)"> I confirm I am 18 or older.</label>
+        <button type="button" [disabled]="!confirmed() || busy()" (click)="age()">Continue</button>
+      </section>
+    } @else {
+      @if (!state.live.connected()) { <p role="status">{{ state.live.error() || 'Connecting to live chat…' }}</p> }
+      <div class="workspace">
+        <aside>
+          <form class="panel" (ngSubmit)="search()">
+            <h2>Discover</h2>
+            <fieldset [disabled]="state.waiting()">
+              <label>Matching mode
+                <select name="mode" [(ngModel)]="mode"><option value="random">Random</option><option value="interests">Shared interests</option></select>
+              </label>
+              @if (mode === 'interests') {
+                <label>Interests, separated by commas
+                  <input name="keywords" [(ngModel)]="keywords" maxlength="400" required>
+                </label>
+              }
+              @if (session.kind === 'guest') {
+                <label>Your gender (optional)
+                  <select name="gender" [(ngModel)]="gender"><option [ngValue]="null">Prefer not to say</option>
+                    @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
+                  </select>
+                </label>
+              }
+              <label>Match preference (optional)
+                <select name="preference" [(ngModel)]="preference"><option [ngValue]="null">Anyone</option>
+                  @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
+                </select>
+              </label>
+            </fieldset>
+            @if (state.waiting()) {
+              <p role="status">Waiting for a compatible person…</p>
+              <button type="button" (click)="state.run(state.cancel.bind(state))">Cancel search</button>
+            } @else {
+              <button type="submit" [disabled]="!state.live.connected() || state.current()?.guest">Find a match</button>
+            }
+          </form>
+          @if (session.kind === 'member') {
+            <section class="panel">
+              <h2>Conversations</h2>
+              @for (room of state.rooms(); track room.id) {
+                <button type="button" class="room" [attr.aria-current]="state.current()?.id === room.id"
+                  (click)="state.run(state.openRoom.bind(state, room))">{{ room.name }}</button>
+              } @empty { <p>No conversations yet.</p> }
+              <button type="button" [attr.aria-expanded]="accountVisible()" (click)="accountVisible.set(!accountVisible())">Account and activity</button>
+            </section>
+          }
+        </aside>
+        <div class="content">
+          <app-chat [actor]="session.actor" [member]="session.kind === 'member'" />
+          @if (accountVisible() && session.kind === 'member') { <app-account /> }
+        </div>
+      </div>
+    }
+  }
+</main>

@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id          String   @id @default(uuid())
+  googleId    String   @unique
+  name        String
+  adultAt     DateTime?
+  gender      String?
+  interests   String[] @default([])
+  avatar      Bytes?
+  createdAt   DateTime @default(now())
+}
+model Conversation {
+  id        String   @id @default(uuid())
+  firstId   String
+  secondId  String
+  updatedAt DateTime @updatedAt
+  firstClearedAt DateTime?
+  secondClearedAt DateTime?
+  messages Message[]
+  @@unique([firstId, secondId])
+  @@index([firstId, updatedAt])
+  @@index([secondId, updatedAt])
+}
+model Message {
+  id         String @id @default(uuid())
+  roomId     String
+  senderId   String
+  text       String
+  createdAt  DateTime @default(now())
+  room       Conversation @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  @@index([roomId, createdAt, id])
+}
+model Friendship {
+  firstId     String
+  secondId    String
+  requesterId String
+  accepted    Boolean @default(false)
+  @@id([firstId, secondId])
+  @@index([secondId])
+}
+model Block {
+  ownerId  String
+  targetId String
+  @@id([ownerId, targetId])
+  @@index([targetId])
+}
+model Report {
+  id          String   @id @default(uuid())
+  reporterId  String
+  targetId    String
+  reason      String
+  details     String
+  createdAt   DateTime @default(now())
+  status      String   @default("open")
+  @@index([status, createdAt])
+}
+model Notification {
+  id        String   @id @default(uuid())
+  ownerId   String
+  text      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  @@index([ownerId, createdAt])
+}

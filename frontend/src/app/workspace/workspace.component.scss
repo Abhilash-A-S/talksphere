@@ -1,0 +1,10 @@
+header { display: flex; align-items: center; justify-content: space-between; padding: 1rem; border-bottom: 1px solid #d9dfe7; background: white; }
+header h1 { margin: 0; font-size: 1.5rem; }
+main { max-width: 78rem; margin: auto; padding: 1rem; }
+.workspace { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 3fr); gap: 1rem; }
+aside, .content { min-width: 0; display: grid; gap: 1rem; align-content: start; }
+fieldset { display: grid; gap: .65rem; border: 0; padding: 0; margin: 0 0 1rem; }
+label > :is(input:not([type=checkbox]),select) { display: block; width: 100%; margin-top: .2rem; }
+.room { display: block; width: 100%; text-align: left; margin-bottom: .4rem; }
+[aria-current=true] { border-color: #2446a7; background: #edf2ff; }
+@media (max-width: 720px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
