@@ -1,0 +1,6 @@
+.product-visual{height:580px;position:relative;display:flex;align-items:center;justify-content:center;margin-right:-62px;isolation:isolate}
+.purple-aura{position:absolute;width:520px;height:435px;top:12%;left:8%;border-radius:50%;background:#9429e95e;filter:blur(90px);z-index:-1}
+.product-visual img{width:min(106%,620px);height:auto;display:block;filter:drop-shadow(0 12px 26px #15072966)}
+:host-context(.light) .product-visual img{filter:drop-shadow(0 12px 22px #4e257659)}
+@media(max-width:1000px){.product-visual{height:510px;margin-right:-38px}.product-visual img{width:115%}}
+@media(max-width:800px){.product-visual{height:auto;min-height:370px;margin:0 auto;width:min(100%,540px)}.product-visual img{width:100%;max-width:520px}.purple-aura{width:75%;height:65%;left:12%;top:10%}}

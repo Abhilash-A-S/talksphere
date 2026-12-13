@@ -1,0 +1,12 @@
+.hero{min-height:635px;display:grid;grid-template-columns:50% 50%;align-items:center;position:relative;padding-top:26px;padding-bottom:50px}
+.hero-copy{position:relative;z-index:2;padding:0 0 13px 0}
+h1{font-size:clamp(38px,4.45vw,63px);line-height:1.15;letter-spacing:-2.8px;font-weight:790;margin:0 0 30px;max-width:650px}h1 span{color:#d681fa;text-shadow:0 0 35px #a93af530}
+.lead{font-size:clamp(16px,1.5vw,21px);line-height:1.55;color:var(--muted);margin:0 0 39px;letter-spacing:-.25px}
+.hero-actions{display:flex;flex-direction:column;gap:15px;width:min(440px,100%)}
+.hero-actions button{height:65px;border-radius:14px;font-size:17px;font-weight:700;line-height:1.2;letter-spacing:-.2px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid transparent;cursor:not-allowed;opacity:1}
+.guest-cta{background:linear-gradient(180deg,#a83bfa,#7425df);color:white;box-shadow:0 12px 26px #6714bd44,inset 0 1px #ffffff4d}.guest-cta span{font-size:24px}
+.google-cta{background:#fff;color:#181122;box-shadow:0 6px 18px #05020e38}.google-g{font-size:26px;font-weight:900;font-family:Arial,sans-serif;background:conic-gradient(#4285f4 0deg 95deg,#34a853 95deg 165deg,#fbbc05 165deg 220deg,#ea4335 220deg 295deg,#4285f4 295deg);background-clip:text;color:transparent}
+.guest-note{font-size:14px;color:var(--muted);text-align:center;width:min(440px,100%);margin:22px 0 0}.guest-note span{margin-inline:7px}
+@media(max-width:1000px){h1{font-size:clamp(36px,4.3vw,54px)}.hero{min-height:590px}.hero-actions button{height:60px;font-size:15px}}
+@media(max-width:800px){.hero{grid-template-columns:1fr;min-height:auto;padding-top:64px;padding-bottom:44px;gap:28px;text-align:center}.hero-copy{padding:0}h1{font-size:clamp(34px,8.4vw,54px);margin-bottom:23px;letter-spacing:-1.9px}.lead{font-size:16px;line-height:1.6;margin-bottom:27px}.desktop-break{display:none}.hero-actions{margin:auto;gap:12px}.hero-actions button{height:58px}.guest-note{margin:18px auto 0;font-size:12px}}
+@media(max-width:400px){h1{font-size:35px}.hero{padding-top:45px}}

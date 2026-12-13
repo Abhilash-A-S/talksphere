@@ -1,0 +1,10 @@
+<header class="header shell">
+ <a class="brand" href="#home" aria-label="TalkSphere home"><span class="brand-icon" aria-hidden="true">◉</span><span>TalkSphere</span></a>
+ <nav class="desktop-nav" aria-label="Main navigation"><a href="#how-it-works">How It Works</a><a href="#features">Features</a><a href="#safety">Safety</a></nav>
+ <div class="header-actions">
+  <button class="theme-button" type="button" (click)="theme.toggle()" [attr.aria-label]="theme.isLight() ? 'Switch to dark theme' : 'Switch to light theme'">{{ theme.isLight() ? '☀' : '☾' }}</button>
+  <button class="small-signin" type="button" disabled title="Google sign-in is not yet available">Sign in</button>
+  <button class="menu-button" type="button" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="mobile-navigation" aria-label="Toggle menu">{{ menuOpen() ? '✕' : '☰' }}</button>
+ </div>
+</header>
+@if(menuOpen()) {<nav class="mobile-nav shell" id="mobile-navigation" aria-label="Mobile navigation"><a href="#how-it-works" (click)="menuOpen.set(false)">How It Works</a><a href="#features" (click)="menuOpen.set(false)">Features</a><a href="#safety" (click)="menuOpen.set(false)">Safety</a></nav>}
