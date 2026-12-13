@@ -1,62 +1,99 @@
-<header>
-  <h1>TalkSphere</h1>
-  @if (state.api.session()) { <button type="button" (click)="logout()">Sign out</button> }
-</header>
-<main>
-  @if (state.error()) { <p role="alert">{{ state.error() }}</p> }
-  @if (state.notice()) { <p role="status">{{ state.notice() }}</p> }
-  @if (loading()) { <p role="status">Opening TalkSphere…</p> }
-  @else if (state.api.session(); as session) {
-    @if (!session.adult) {
-      <section class="panel">
-        <h2>Confirm your eligibility</h2>
-        <label><input type="checkbox" [checked]="confirmed()" (change)="confirmed.set($any($event.target).checked)"> I confirm I am 18 or older.</label>
-        <button type="button" [disabled]="!confirmed() || busy()" (click)="age()">Continue</button>
-      </section>
-    } @else {
-      @if (!state.live.connected()) { <p role="status">{{ state.live.error() || 'Connecting to live chat…' }}</p> }
-      <div class="workspace">
-        <aside>
-          <form class="panel" (ngSubmit)="search()">
-            <h2>Discover</h2>
-            <fieldset [disabled]="state.waiting()">
-              <label>Matching mode
-                <select name="mode" [(ngModel)]="mode"><option value="random">Random</option><option value="interests">Shared interests</option></select>
-              </label>
-              @if (mode === 'interests') {
-                <label>Interests, separated by commas
-                  <input name="keywords" [(ngModel)]="keywords" maxlength="400" required>
-                </label>
-              }
-              <label>Match preference (optional)
-                <select name="preference" [(ngModel)]="preference"><option [ngValue]="null">Anyone</option>
-                  @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
-                </select>
-              </label>
-            </fieldset>
-            @if (state.waiting()) {
-              <p role="status">Waiting for a compatible person…</p>
-              <button type="button" (click)="state.run(state.cancel.bind(state))">Cancel search</button>
-            } @else {
-              <button type="submit" [disabled]="!state.live.connected() || state.current()?.guest">Find a match</button>
-            }
-          </form>
-          @if (session.kind === 'member') {
-            <section class="panel">
-              <h2>Conversations</h2>
-              @for (room of state.rooms(); track room.id) {
-                <button type="button" class="room" [attr.aria-current]="state.current()?.id === room.id"
-                  (click)="state.run(state.openRoom.bind(state, room))">{{ room.name }}</button>
-              } @empty { <p>No conversations yet.</p> }
-              <button type="button" [attr.aria-expanded]="accountVisible()" (click)="accountVisible.set(!accountVisible())">Account and activity</button>
-            </section>
-          }
-        </aside>
-        <div class="content">
-          <app-chat [actor]="session.actor" [member]="session.kind === 'member'" />
-          @if (accountVisible() && session.kind === 'member') { <app-account /> }
-        </div>
-      </div>
+<ng-template #brand>
+  <span class="brand"><span class="brand-mark" aria-hidden="true"></span>TalkSphere</span>
+</ng-template>
+<ng-template #navigationLinks let-member>
+  @for (item of navigation; track item.id) {
+    @if (member || item.id === 'discover') {
+      <button type="button" class="nav-link" (click)="selectSection(item.id)"
+        [attr.aria-current]="section() === item.id ? 'page' : null">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
+          stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="item.path"/></svg>
+        <span>{{ item.label }}</span>
+      </button>
     }
   }
-</main>
+</ng-template>
+
+<div class="workspace-page">
+  @if (loading()) {
+    <main class="workspace-content"><p role="status">Opening TalkSphere…</p></main>
+  } @else if (state.api.session(); as session) {
+    @if (!session.adult) {
+      <main class="workspace-content">
+        <section class="panel eligibility">
+          <h1>Confirm your eligibility</h1>
+          <label>
+            <input type="checkbox" [checked]="confirmed()" (change)="confirmed.set($any($event.target).checked)">
+            I confirm I am 18 or older.
+          </label>
+          @if (state.error()) { <p role="alert">{{ state.error() }}</p> }
+          <button type="button" [disabled]="!confirmed() || busy()" (click)="age()">Continue</button>
+        </section>
+      </main>
+    } @else {
+      <header class="mobile-header">
+        <ng-container [ngTemplateOutlet]="brand" />
+        <button type="button" class="sign-out" (click)="logout()">{{ session.kind === 'guest' ? 'End session' : 'Sign out' }}</button>
+      </header>
+      <aside class="sidebar">
+        <ng-container [ngTemplateOutlet]="brand" />
+        <nav aria-label="Workspace navigation">
+          <ng-container [ngTemplateOutlet]="navigationLinks" [ngTemplateOutletContext]="{ $implicit: session.kind === 'member' }" />
+        </nav>
+        <div class="sidebar-footer">
+          <span>{{ session.kind === 'guest' ? session.profile.nickname : (state.profile()?.name ?? 'Member') }}</span>
+          <button type="button" class="sign-out" (click)="logout()">{{ session.kind === 'guest' ? 'End session' : 'Sign out' }}</button>
+        </div>
+      </aside>
+
+      <main class="workspace-content">
+        @if (state.error()) { <p class="banner error" role="alert">{{ state.error() }}</p> }
+        @if (state.notice()) { <p class="banner" role="status">{{ state.notice() }}</p> }
+        @if (!state.live.connected()) {
+          <p class="banner" role="status">{{ state.live.error() || 'Connecting to live chat…' }}</p>
+        }
+
+        <app-discover [hidden]="section() !== 'discover' || (session.kind === 'guest' && !!state.current()) || state.guestEnded()" />
+
+        @if (session.kind === 'guest' && state.guestEnded()) {
+          <section class="ended panel" aria-labelledby="ended-title">
+            <span aria-hidden="true" class="ended-mark">✓</span>
+            <h1 id="ended-title">Conversation ended</h1>
+            <p>Guest chat cleared</p>
+            <div class="ended-actions">
+              <button type="button" class="primary" (click)="selectSection('discover')">Find another match</button>
+              <button type="button" class="outline" (click)="logout()">End session</button>
+            </div>
+          </section>
+        }
+
+        @if (section() === 'chats' && session.kind === 'member') {
+          <section class="panel conversation-list" aria-labelledby="chats-title">
+            <h1 id="chats-title">Conversations</h1>
+            @for (room of state.rooms(); track room.id) {
+              <button type="button" [attr.aria-current]="state.current()?.id === room.id ? 'true' : null"
+                (click)="openConversation(room)">{{ room.name }}</button>
+            } @empty { <p>No conversations yet.</p> }
+          </section>
+        }
+
+        @if ((session.kind === 'guest' && state.current()) ||
+          (section() === 'chats' && state.current()) || state.media.incoming() || state.media.call()) {
+          <app-chat [actor]="session.actor" [member]="session.kind === 'member'" />
+        }
+
+        @if (session.kind === 'member') {
+          @switch (section()) {
+            @case ('friends') { <app-account section="friends" /> }
+            @case ('activity') { <app-account section="activity" /> }
+            @case ('profile') { <app-account section="profile" /> }
+          }
+        }
+      </main>
+
+      <nav class="mobile-nav" aria-label="Mobile workspace navigation">
+        <ng-container [ngTemplateOutlet]="navigationLinks" [ngTemplateOutletContext]="{ $implicit: session.kind === 'member' }" />
+      </nav>
+    }
+  }
+</div>

@@ -1,0 +1,77 @@
+@if (state.waiting()) {
+  <section class="status-card waiting" aria-labelledby="waiting-title">
+    <p class="search-label">{{ searchLabel() }}</p>
+    <div class="status-body">
+      <div class="orbit" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none"><path d="M27 14a11 11 0 0 1-11 11c-1.6 0-3.1-.3-4.5-.9L6 27l1.6-5.5A10.9 10.9 0 0 1 5 14a11 11 0 0 1 22 0Z" fill="currentColor"/><path d="M12 14h.1m3.9 0h.1m3.9 0h.1" stroke="#20152f" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </div>
+      <div role="status">
+        <h1 id="waiting-title">Looking for someone to chat with…</h1>
+        <p>Your chat opens when a match is found.</p>
+      </div>
+      <button type="button" class="outline" [disabled]="cancelling()" (click)="cancel()">
+        {{ cancelling() ? 'Cancelling…' : 'Cancel search' }}
+      </button>
+    </div>
+  </section>
+} @else {
+  <section class="discover-form" aria-labelledby="discover-title">
+    <h1 id="discover-title">Find someone to chat with</h1>
+    <form #searchForm="ngForm" (ngSubmit)="search(searchForm)">
+      <fieldset class="modes">
+        <legend class="visually-hidden">Matching mode</legend>
+        <label class="mode" [class.selected]="mode() === 'random'">
+          <span class="mode-icon random-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28"><rect x="3" y="3" width="22" height="22" rx="6" fill="currentColor"/><circle cx="9" cy="19" r="2" fill="#221432"/><circle cx="14" cy="14" r="2" fill="#221432"/><circle cx="19" cy="9" r="2" fill="#221432"/></svg>
+          </span>
+          <span><strong>Random</strong><small>Meet someone new right away.</small></span>
+          <input type="radio" name="mode" value="random" [ngModel]="mode()" (ngModelChange)="mode.set($event)">
+        </label>
+        <label class="mode" [class.selected]="mode() === 'interests'">
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 11 6-11 6-11-6 11-6Z"/><path d="m3 14 11 6 11-6M3 18l11 6 11-6"/></svg>
+          </span>
+          <span><strong>Shared interests</strong><small>Match with someone who likes similar things.</small></span>
+          <input type="radio" name="mode" value="interests" [ngModel]="mode()" (ngModelChange)="mode.set($event)">
+        </label>
+      </fieldset>
+
+      <fieldset class="topic-field">
+        <legend>Topics @if (mode() === 'random') { <span>(optional)</span> }</legend>
+        <div class="topics">
+          @for (topic of topics(); track topic) {
+            <button type="button" class="topic" [attr.aria-pressed]="selected().includes(topic)"
+              (click)="toggleTopic(topic)">
+              @switch (topic) {
+                @case ('music') { <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18V5l11-2v13M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></svg> }
+                @case ('travel') { <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m3 10 7 2 6-8c2-2 4-1 3 1l-4 9 5 4-1 2-7-3-4 4-2-1 2-5-5-3z"/></svg> }
+                @case ('films') { <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 10h16v10H4zm0 0L3 6l15-4 1 4zM7 5l3 3m2-4 3 3"/></svg> }
+              }
+              {{ topic }}
+            </button>
+          }
+        </div>
+        @if (mode() === 'interests') {
+          <label class="custom-topic">Other topics
+            <input name="topics" placeholder="Add topics separated by commas" maxlength="400"
+              [ngModel]="extraTopics()" (ngModelChange)="extraTopics.set($event)">
+          </label>
+          @if (validation()) { <p class="field-help">{{ validation() }}</p> }
+        }
+      </fieldset>
+
+      <label class="preference">Match preference <span>(optional)</span>
+        <span class="select-wrap">
+          <select name="preference" [ngModel]="preference()" (ngModelChange)="preference.set($event)">
+            <option [ngValue]="null">Anyone</option>
+            @for (choice of genders; track choice.value) {
+              <option [ngValue]="choice.value">{{ choice.label }}</option>
+            }
+          </select>
+        </span>
+      </label>
+
+      <button class="primary find" type="submit" [disabled]="!state.live.connected() || !!validation()">Find a match</button>
+    </form>
+  </section>
+}
