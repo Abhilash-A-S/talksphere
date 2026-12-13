@@ -6,12 +6,13 @@ import { z, type ZodType } from 'zod';
 import { Identity, IdentityModule, siteOrigin, type Session } from '../identity/identity';
 import { pair, Social, SocialModule } from '../social/social';
 import { gender, id, interests, parse } from '../validation';
+import { avatarOptions } from '../avatar';
 import { compatible, type MatchProfile } from './match';
 
 type Room = { id: string; members: [string, string]; guest: boolean };
 type Call = { id: string; room: Room; from: string; to: string; kind: 'audio' | 'video'; accepted: boolean;
   timer?: NodeJS.Timeout; upgrade?: { id: string; from: string; timer: NodeJS.Timeout } };
-type MatchOffer = { id: string; actors: [string, string]; names: [string, string]; sockets: [Socket, Socket];
+type MatchOffer = { id: string; actors: [string, string]; names: [string, string]; avatars: [string | undefined, string | undefined]; sockets: [Socket, Socket];
   guest: boolean; channel: 'text' | 'audio'; accepted: Set<string>; expiresAt: number; timer: NodeJS.Timeout };
 const empty = z.object({});
 const roomRef = z.object({ roomId: id });
@@ -24,7 +25,7 @@ const matchInput = z.object({
 @Injectable()
 export class Realtime implements OnModuleDestroy {
   private io?: Server;
-  private readonly queue = new Map<string, { socket: Socket; profile: MatchProfile; nickname: string }>();
+  private readonly queue = new Map<string, { socket: Socket; profile: MatchProfile; nickname: string; avatarUrl?: string }>();
   private readonly offers = new Map<string, MatchOffer>();
   private readonly guestRooms = new Map<string, Room>();
   private readonly calls = new Map<string, Call>();
@@ -259,6 +260,8 @@ export class Realtime implements OnModuleDestroy {
     if (this.offers.has(actor) || this.activeCall(actor)) throw new ForbiddenException('Finish your current match or call first.');
     if (this.guestRooms.has(actor)) throw new ForbiddenException('Leave the current conversation before searching.');
     const member = kind === 'member' ? await this.social.profile(actor) : null;
+    if (member && !member.hasAvatar) throw new ForbiddenException('Add a profile picture before searching.');
+    const avatarUrl = kind === 'guest' ? avatarOptions.find(option => option.id === session.profile.avatar)?.url : undefined;
     const profile: MatchProfile = { ...options, actor, kind, gender: kind === 'guest' ? session.profile.gender : member?.gender ?? null };
     if (profile.mode === 'interests' && !profile.interests.length) throw new ForbiddenException('Enter at least one interest.');
     if (this.queue.size >= 2000 && !this.queue.has(actor)) throw new ForbiddenException('Discovery is busy. Try again shortly.');
@@ -284,19 +287,20 @@ export class Realtime implements OnModuleDestroy {
       const offer: MatchOffer = {
         id: matchId, actors: [actor, other], sockets: [socket, entry.socket],
         names: [kind === 'guest' ? session.profile.nickname : member?.name ?? 'Member', entry.nickname],
+        avatars: [avatarUrl, entry.avatarUrl],
         guest: kind === 'guest', channel: options.channel, accepted: new Set(), expiresAt, timer,
       };
       offer.actors.forEach((participant, index) => {
         this.offers.set(participant, offer);
         this.emit([participant], 'match-offered', {
-          id: matchId, name: offer.names[1 - index], channel: offer.channel, expiresAt,
+          id: matchId, name: offer.names[1 - index], avatarUrl: offer.avatars[1 - index], channel: offer.channel, expiresAt,
         });
       });
       return { waiting: false };
     }
     if (this.activeCall(actor)) throw new ForbiddenException('Finish your current call first.');
     if (socket.connected) {
-      this.queue.set(actor, { socket, profile, nickname: kind === 'guest' ? session.profile.nickname : member?.name ?? 'Member' });
+      this.queue.set(actor, { socket, profile, avatarUrl, nickname: kind === 'guest' ? session.profile.nickname : member?.name ?? 'Member' });
     }
     return { waiting: socket.connected };
   }
@@ -345,7 +349,7 @@ export class Realtime implements OnModuleDestroy {
       const room: Room = { id: savedId ?? randomUUID(), members: offer.actors, guest: offer.guest };
       if (room.guest) for (const participant of room.members) this.guestRooms.set(participant, room);
       room.members.forEach((participant, index) => this.emit([participant], 'match', {
-        id: room.id, guest: room.guest, peer: room.members[1 - index], name: offer.names[1 - index],
+        id: room.id, guest: room.guest, peer: room.members[1 - index], name: offer.names[1 - index], avatarUrl: offer.avatars[1 - index],
       }));
       if (offer.channel === 'audio') this.activateCall(this.createCall(room, a, b, 'audio'));
     } catch {

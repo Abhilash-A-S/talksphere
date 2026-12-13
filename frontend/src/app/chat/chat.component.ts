@@ -18,6 +18,7 @@ export class ChatComponent {
   readonly actor = input.required<string>();
   readonly member = input.required<boolean>();
   readonly sending = signal(false);
+  readonly sendingFriendRequest = signal(false);
   readonly showReport = signal(false);
   readonly menuOpen = signal(false);
   readonly mobileChat = signal(false);
@@ -140,11 +141,15 @@ export class ChatComponent {
 
   async friend() {
     const room = this.state.current();
-    if (!room || !this.member()) return;
+    if (!room || !this.member() || this.sendingFriendRequest()) return;
+    this.sendingFriendRequest.set(true);
+    void this.state.sounds.unlock();
     await this.state.run(async () => {
-      await this.state.api.request('friends/' + room.peer, 'POST', {});
+      const { created } = await this.state.api.request<{ created: boolean }>('friends/' + room.peer, 'POST', {});
       this.state.accountChanged.update(value => value + 1);
-      this.state.notice.set('Friend request recorded.');
+      this.state.notice.set(created ? 'Friend request sent.' : 'A friend request or friendship already exists.');
+      if (created) this.state.sounds.friendRequestSent();
     });
+    this.sendingFriendRequest.set(false);
   }
 }

@@ -1,0 +1,10 @@
+<div class="presets" [class.compact]="compact()">
+  @for (preset of options(); track preset.id) {
+    <label class="preset" [class.selected]="selected() === preset.id">
+      <input type="radio" [name]="group()" [checked]="selected() === preset.id" (change)="picked.emit(preset)"
+        [attr.aria-label]="preset.label">
+      <img [src]="preset.url" alt="" width="60" height="60">
+      <span>{{ preset.label }}</span>
+    </label>
+  }
+</div>

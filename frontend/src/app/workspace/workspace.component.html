@@ -20,6 +20,8 @@
   [class.guest-chat-page]="state.current()?.guest && section() === 'chats'">
   @if (loading()) {
     <main class="workspace-content"><p role="status">Opening TalkSphere…</p></main>
+  } @else if (state.error() && (!state.api.session() || (state.api.session()?.adult && state.api.session()?.kind === 'member' && !state.profile()))) {
+    <main class="workspace-content"><p role="alert">{{ state.error() }}</p><button type="button" (click)="load()">Try again</button></main>
   } @else if (state.api.session(); as session) {
     @if (!session.adult) {
       <main class="workspace-content">
@@ -31,6 +33,20 @@
           </label>
           @if (state.error()) { <p role="alert">{{ state.error() }}</p> }
           <button type="button" [disabled]="!confirmed() || busy()" (click)="age()">Continue</button>
+        </section>
+      </main>
+    } @else if (session.kind === 'member' && !state.profile()?.hasAvatar) {
+      <main class="setup-page">
+        <header class="setup-header">
+          <ng-container [ngTemplateOutlet]="brand" />
+          <button type="button" class="sign-out" (click)="logout()">Sign out</button>
+        </header>
+        <section class="panel setup-panel" aria-labelledby="setup-title">
+          <h1 id="setup-title">Set up your profile</h1>
+          <p>Upload a photo or choose an avatar to continue to Discover.</p>
+          @if (state.profile(); as profile) {
+            <app-profile-picture [profile]="profile" [onboarding]="true" (saved)="finishSetup($event)" />
+          }
         </section>
       </main>
     } @else {

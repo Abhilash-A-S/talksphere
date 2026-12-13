@@ -1,5 +1,4 @@
 :host, form { display: grid; gap: .8rem; }
 form { margin-top: .8rem; justify-items: start; }
 label :is(input,select) { display: block; margin-top: .25rem; }
-img { border-radius: 50%; }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block: .4rem; }

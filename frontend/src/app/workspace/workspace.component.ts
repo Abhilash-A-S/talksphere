@@ -4,7 +4,8 @@ import { Router } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { AccountComponent } from '../account/account.component';
 import { ChatComponent } from '../chat/chat.component';
-import type { Room } from '../core/models';
+import type { Profile, Room, Session } from '../core/models';
+import { ProfilePictureComponent } from '../account/profile-picture/profile-picture.component';
 import { DiscoverComponent } from './discover/discover.component';
 import { WorkspaceState } from './workspace-state';
 
@@ -13,7 +14,7 @@ import { WorkspaceState } from './workspace-state';
   host: {
     '(document:pointerdown)': 'state.sounds.unlock()',
     '(document:keydown)': 'state.sounds.unlock()',
-  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet],
+  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet, ProfilePictureComponent],
   providers: [WorkspaceState], templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -34,7 +35,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
-      if (!this.loading() && !this.state.api.session()) void this.router.navigateByUrl('/');
+      if (!this.loading() && !this.state.api.session() && !this.state.error()) void this.router.navigateByUrl('/');
     });
     effect(() => {
       if (this.state.current()) this.section.set('chats');
@@ -54,11 +55,15 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     });
   }
 
-  async ngOnInit() {
+  ngOnInit() {
+    return this.load();
+  }
+
+  async load() {
+    this.loading.set(true);
     await this.state.run(async () => {
       const session = await this.state.api.restore();
-      if (!session) return;
-      if (session.adult) await this.state.enter(session);
+      if (session?.adult) await this.prepareWorkspace(session);
     });
     this.loading.set(false);
   }
@@ -69,9 +74,26 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     await this.state.run(async () => {
       await this.state.api.confirmMemberAge();
       const session = this.state.api.session();
-      if (session) await this.state.enter(session);
+      if (session) await this.prepareWorkspace(session);
     });
     this.busy.set(false);
+  }
+
+  async finishSetup(profile: Profile) {
+    const session = this.state.api.session();
+    if (session?.kind !== 'member' || !profile.hasAvatar || profile.id !== session.actor) return;
+    this.state.profile.set(profile);
+    this.section.set('discover');
+    await this.state.run(() => this.state.enter(session));
+  }
+
+  private async prepareWorkspace(session: Session) {
+    if (session.kind === 'member') {
+      const profile = await this.state.api.request<Profile>('profile');
+      this.state.profile.set(profile);
+      if (!profile.hasAvatar) return;
+    }
+    await this.state.enter(session);
   }
 
   selectSection(section: typeof this.navigation[number]['id']) {
@@ -93,6 +115,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.state.sounds.setSearching(false);
     this.state.live.close();
     this.state.media.reset();
   }

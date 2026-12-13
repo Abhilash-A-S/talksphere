@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { WorkspaceState } from '../../workspace/workspace-state';
 
 @Component({
   selector: 'app-call-panel',
+  imports: [NgTemplateOutlet],
   templateUrl: './call-panel.component.html',
   styleUrl: './call-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -12,6 +14,7 @@ export class CallPanelComponent {
   readonly media = this.state.media;
   readonly actor = input.required<string>();
   readonly partner = input.required<string>();
+  readonly avatarUrl = input<string>();
   readonly chatVisible = input(false);
   readonly toggleChat = output<void>();
   readonly busy = signal(false);

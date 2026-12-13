@@ -79,3 +79,5 @@ button { min-height: 2.7rem; border-radius: .65rem; font-weight: 650; padding-in
   :host-context(.mobile-chat-visible) .upgrade { display: none; }
   :host-context(.mobile-chat-visible) .mobile-chat { margin-inline-start: auto; }
 }
+
+.avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

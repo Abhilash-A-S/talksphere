@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { Identity, IdentityModule, type Session } from '../identity/identity';
 import { Store } from '../store';
 import { gender, id, interests, parse } from '../validation';
+import { avatarOptions, presetAvatar } from '../avatar';
 
 export function pair(a: string, b: string) {
   return a < b ? { firstId: a, secondId: b } : { firstId: b, secondId: a };
@@ -88,22 +89,43 @@ class SocialController {
     return this.social.profile(actor);
   }
 
+  @Get('profile/avatars')
+  avatars() { return avatarOptions; }
+
+  @Get('profile/avatars/:preset')
+  async avatarPreview(@Res() res: Response, @Param('preset') preset: string) {
+    const avatar = presetAvatar(preset);
+    if (!avatar) throw new NotFoundException('Avatar not found.');
+    res.set('Cache-Control', 'public, max-age=3600').type('image/webp').send(await avatar);
+  }
+
   @Put('profile/avatar')
   async upload(@Req() req: Request, @Body() body: unknown) {
     const { actor } = await this.member(req);
     await this.identity.throttle('avatar:' + actor, 8, 60);
-    const { base64 } = parse(z.object({ base64: z.base64().max(1_400_000) }), body);
-    let avatar: Buffer;
-    try {
-      const image = sharp(Buffer.from(base64, 'base64'), { limitInputPixels: 16_000_000 });
-      const info = await image.metadata();
-      if (!['jpeg', 'png', 'webp'].includes(info.format ?? '')) throw new Error('Invalid format');
-      avatar = await image.rotate().resize(256, 256, { fit: 'cover' }).webp().toBuffer();
-    } catch {
-      throw new BadRequestException('Choose a valid JPEG, PNG or WebP image under 1 MB.');
-    }
+    const selection = parse(z.union([
+      z.strictObject({ base64: z.base64().max(1_398_104) }),
+      z.strictObject({ preset: z.string().min(1).max(20) }),
+    ]), body);
+    const avatar = 'preset' in selection
+      ? await presetAvatar(selection.preset)
+      : await this.photo(selection.base64);
+    if (!avatar) throw new BadRequestException('Choose an available avatar.');
     await this.db.account.update({ where: { id: actor }, data: { avatar: new Uint8Array(avatar) } });
     return this.social.profile(actor);
+  }
+
+  private async photo(base64: string) {
+    try {
+      const bytes = Buffer.from(base64, 'base64');
+      if (bytes.length > 1_048_576) throw new Error('Photo is too large.');
+      const image = sharp(bytes, { limitInputPixels: 16_000_000 });
+      const info = await image.metadata();
+      if (!['jpeg', 'png', 'webp'].includes(info.format ?? '')) throw new Error('Invalid format');
+      return await image.rotate().resize(256, 256, { fit: 'cover' }).webp().toBuffer();
+    } catch {
+      throw new BadRequestException('Choose a valid JPEG, PNG or WebP image up to 1 MB.');
+    }
   }
 
   @Get('people/:target/avatar')
@@ -198,7 +220,7 @@ class SocialController {
       data: { ...keys, requesterId: actor }, skipDuplicates: true,
     });
     if (created.count) await this.social.notify(target, (await this.social.profile(actor)).name + ' sent you a friend request.');
-    return { ok: true };
+    return { ok: true, created: created.count > 0 };
   }
 
   @Patch('friends/:target')

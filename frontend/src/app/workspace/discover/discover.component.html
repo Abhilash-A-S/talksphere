@@ -1,6 +1,9 @@
 @if (state.matchOffer(); as offer) {
   <section class="offer" aria-labelledby="offer-title">
-    <div class="orbit" aria-hidden="true"><span>{{ offer.name.charAt(0).toUpperCase() }}</span></div>
+    <div class="orbit" aria-hidden="true">
+      @if (offer.avatarUrl; as avatar) { <img [src]="avatar" alt=""> }
+      @else { <span>{{ offer.name.charAt(0).toUpperCase() }}</span> }
+    </div>
     @if (state.acceptedOffer()) {
       <div role="status"><h1 id="offer-title">Waiting for the other person…</h1><p>{{ offer.name }} still needs to accept.</p></div>
     } @else {

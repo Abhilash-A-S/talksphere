@@ -35,6 +35,7 @@ export class WorkspaceState {
       this.stopWaiting();
       this.acceptedOffer.set(false);
       this.matchOffer.set(offer);
+      this.sounds.matchFound();
     });
     socket.on('match-closed', ({ id, reason }: { id: string; reason: string }) => {
       if (this.matchOffer()?.id !== id) return;
@@ -83,7 +84,6 @@ export class WorkspaceState {
       if (session.kind === 'member') void this.run(() => this.refreshRooms());
     });
     socket.connect();
-    if (session.kind === 'member') this.profile.set(await this.api.request<Profile>('profile'));
   }
 
   async run(work: () => Promise<unknown>) {
@@ -102,9 +102,11 @@ export class WorkspaceState {
     this.guestEnded.set(false);
     const version = ++this.discoveryVersion;
     this.waiting.set(true);
+    void this.sounds.unlock();
+    this.sounds.setSearching(true);
     try {
       const result = await this.live.send<{ waiting: boolean }>('discover', options);
-      if (this.discoveryVersion === version) this.waiting.set(result.waiting);
+      if (this.discoveryVersion === version && !result.waiting) this.stopWaiting();
     } catch (error) {
       if (this.discoveryVersion !== version) return;
       this.stopWaiting();
@@ -137,6 +139,7 @@ export class WorkspaceState {
   private stopWaiting() {
     ++this.discoveryVersion;
     this.waiting.set(false);
+    this.sounds.setSearching(false);
   }
 
   private endGuestRoom() {
@@ -177,6 +180,7 @@ export class WorkspaceState {
 
   async send(room: Room, text: string) {
     const message = await this.live.send<Message>('message', { roomId: room.id, text });
+    this.sounds.messageSent();
     if (this.current()?.id === room.id) this.merge([message]);
   }
 
