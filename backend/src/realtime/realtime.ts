@@ -14,13 +14,13 @@ const empty = z.object({});
 const roomRef = z.object({ roomId: id });
 const callRef = z.object({ callId: id });
 const matchInput = z.object({
-  mode: z.enum(['random', 'interests']), interests, preference: gender.nullable(), gender: gender.nullable(),
+  mode: z.enum(['random', 'interests']), interests, preference: gender.nullable(),
 });
 
 @Injectable()
 export class Realtime implements OnModuleDestroy {
   private io?: Server;
-  private readonly queue = new Map<string, { socket: Socket; profile: MatchProfile }>();
+  private readonly queue = new Map<string, { socket: Socket; profile: MatchProfile; nickname?: string }>();
   private readonly guestRooms = new Map<string, Room>();
   private readonly calls = new Map<string, Call>();
   private readonly callByActor = new Map<string, string>();
@@ -207,7 +207,7 @@ export class Realtime implements OnModuleDestroy {
     const { actor, kind } = session;
     if (this.guestRooms.has(actor)) throw new ForbiddenException('Leave the current conversation before searching.');
     const member = kind === 'member' ? await this.social.profile(actor) : null;
-    const profile: MatchProfile = { ...options, actor, kind, gender: member ? member.gender : options.gender };
+    const profile: MatchProfile = { ...options, actor, kind, gender: kind === 'guest' ? session.profile.gender : member?.gender ?? null };
     if (profile.mode === 'interests' && !profile.interests.length) throw new ForbiddenException('Enter at least one interest.');
     if (this.queue.size >= 2000 && !this.queue.has(actor)) throw new ForbiddenException('Discovery is busy. Try again shortly.');
     this.queue.delete(actor);
@@ -227,14 +227,17 @@ export class Realtime implements OnModuleDestroy {
       const room: Room = { id: saved?.id ?? randomUUID(), members: [actor, other], guest: kind === 'guest' };
       this.queue.delete(other);
       if (room.guest) for (const participant of room.members) this.guestRooms.set(participant, room);
-      const names = room.guest ? ['Guest', 'Guest'] : await Promise.all(room.members.map(async participant =>
-        (await this.social.profile(participant)).name));
+      const names = kind === 'guest'
+        ? [session.profile.nickname, entry.nickname ?? 'Guest']
+        : [member?.name ?? 'Member', (await this.social.profile(other)).name];
       room.members.forEach((participant, index) => this.emit([participant], 'match', {
         id: room.id, guest: room.guest, peer: room.members[1 - index], name: names[1 - index],
       }));
       return { waiting: false };
     }
-    if (socket.connected) this.queue.set(actor, { socket, profile });
+    if (socket.connected) {
+      this.queue.set(actor, { socket, profile, nickname: kind === 'guest' ? session.profile.nickname : undefined });
+    }
     return { waiting: socket.connected };
   }
 

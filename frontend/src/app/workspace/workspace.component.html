@@ -28,13 +28,6 @@
                   <input name="keywords" [(ngModel)]="keywords" maxlength="400" required>
                 </label>
               }
-              @if (session.kind === 'guest') {
-                <label>Your gender (optional)
-                  <select name="gender" [(ngModel)]="gender"><option [ngValue]="null">Prefer not to say</option>
-                    @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
-                  </select>
-                </label>
-              }
               <label>Match preference (optional)
                 <select name="preference" [(ngModel)]="preference"><option [ngValue]="null">Anyone</option>
                   @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }

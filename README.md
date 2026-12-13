@@ -28,7 +28,7 @@ The realtime server currently runs as one API replica. Its matchmaking queue, ac
 
 ## Privacy and moderation
 
-- The 18+ gate uses self-attestation. Google sign-in confirms account identity, not age.
+- Guests enter a nickname and a self-reported date of birth. The API checks the age and discards the date. The nickname and optional gender are tied to the temporary session. Only the nickname is shown to a match. The member age gate uses self-attestation.
 - Guests match with guests. Their messages are delivered live and are discarded when the conversation ends. Explicitly submitted report text is retained for moderation.
 - Members match with members. Messages persist until their sender deletes them. **Clear my history** hides earlier messages only for the member who clears them.
 - Profile gender and optional search preference are separate. Interest-based matching requires at least one shared interest, and preferences are honored in both directions.

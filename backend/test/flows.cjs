@@ -76,28 +76,49 @@ async function seedMember(name) {
   return { id: account.id, cookie: 'ts_session=' + token };
 }
 
-async function match(a, b) {
-  const options = { mode: 'interests', interests: ['QA match'], gender: null, preference: null };
+async function match(a, b, names, preference = null) {
+  const options = { mode: 'interests', interests: ['QA match'], preference };
   assert.equal((await send(a, 'discover', options)).waiting, true);
   const first = event(a, 'match');
   const second = event(b, 'match');
-  assert.equal((await send(b, 'discover', options)).waiting, false);
+  assert.equal((await send(b, 'discover', { ...options, preference: null })).waiting, false);
   const [room, peer] = await Promise.all([first, second]);
   assert.equal(room.id, peer.id);
+  if (names) {
+    assert.equal(room.name, names[1]);
+    assert.equal(peer.name, names[0]);
+    for (const match of [room, peer]) {
+      assert.equal('gender' in match, false);
+      assert.equal('dateOfBirth' in match, false);
+    }
+  }
   return room;
 }
 
 test('guests match, chat and consent to audio without saving a conversation', async () => {
-  assert.equal((await request('auth/guest', '', 'POST', { adult: false })).response.status, 400);
-  assert.equal((await request('auth/guest', '', 'POST', { adult: true }, 'https://invalid.example')).response.status, 403);
-  const first = await request('auth/guest', '', 'POST', { adult: true });
-  const second = await request('auth/guest', '', 'POST', { adult: true });
+  const guest = { nickname: '  Alex  ', dateOfBirth: '1998-05-12' };
+  const underageDob = new Date().toISOString().slice(0, 10);
+  assert.equal((await request('auth/guest', '', 'POST', { adult: true })).response.status, 400);
+  const underage = await request('auth/guest', '', 'POST', { ...guest, dateOfBirth: underageDob });
+  assert.equal(underage.response.status, 400);
+  assert.equal(underage.cookie, undefined);
+  assert.equal((await request('auth/guest', '', 'POST', guest, 'https://invalid.example')).response.status, 403);
+  const first = await request('auth/guest', '', 'POST', guest);
+  const second = await request('auth/guest', '', 'POST', { ...guest, nickname: 'Mira', gender: 'female' });
   assert.equal(first.response.status, 201);
+  assert.equal(second.response.status, 201);
   guestIds.push(first.value.actor, second.value.actor);
   assert.match(first.response.headers.get('set-cookie'), /HttpOnly/i);
+  const key = 'ts:session:' + createHash('sha256').update(first.cookie.split('=')[1]).digest('hex');
+  sessionKeys.push(key, 'ts:session:' + createHash('sha256').update(second.cookie.split('=')[1]).digest('hex'));
+  const stored = await redis.get(key);
+  assert.ok(stored);
+  assert.ok(!stored.includes(guest.dateOfBirth) && !JSON.stringify(first.value).includes(guest.dateOfBirth));
+  const restored = await request('auth/session', first.cookie);
+  assert.deepEqual(restored.value.session.profile, { nickname: 'Alex', gender: null });
   const a = await connect(first.cookie);
   const b = await connect(second.cookie);
-  const room = await match(a, b);
+  const room = await match(a, b, ['Alex', 'Mira'], 'female');
   assert.equal(room.guest, true);
   const delivery = event(b, 'message');
   const msg = await send(a, 'message', { roomId: room.id, text: 'guest message' });

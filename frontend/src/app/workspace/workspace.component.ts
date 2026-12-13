@@ -21,7 +21,6 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
   readonly genders = genders;
   mode: 'random' | 'interests' = 'random';
   preference: Gender | null = null;
-  gender: Gender | null = null;
   keywords = '';
 
   constructor() {
@@ -44,7 +43,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
     if (!this.confirmed() || this.busy()) return;
     this.busy.set(true);
     await this.state.run(async () => {
-      await this.state.api.enter('adult');
+      await this.state.api.confirmMemberAge();
       const session = this.state.api.session();
       if (session) await this.state.enter(session);
     });
@@ -53,7 +52,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
 
   search() {
     return this.state.run(() => this.state.discover({
-      mode: this.mode, interests: splitInterests(this.keywords), gender: this.gender, preference: this.preference,
+      mode: this.mode, interests: splitInterests(this.keywords), preference: this.preference,
     }));
   }
 

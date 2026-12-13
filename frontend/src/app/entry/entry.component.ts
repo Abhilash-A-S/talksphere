@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Api } from '../core/api';
+import { GuestSetupComponent } from './guest-setup/guest-setup.component';
 
 @Component({
-  selector: 'app-entry', templateUrl: './entry.component.html',
+  selector: 'app-entry', imports: [GuestSetupComponent], templateUrl: './entry.component.html',
   styleUrl: './entry.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EntryComponent implements OnInit {
@@ -12,7 +13,6 @@ export class EntryComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly error = signal('');
   readonly busy = signal(true);
-  readonly adult = signal(false);
   readonly light = signal(false);
   readonly menuOpen = signal(false);
   readonly previewVisible = signal(true);
@@ -25,14 +25,7 @@ export class EntryComponent implements OnInit {
     finally { this.busy.set(false); }
   }
 
-  async guest() {
-    if (!this.adult() || this.busy()) return;
-    this.error.set('');
-    this.busy.set(true);
-    try {
-      await this.api.enter('guest');
-      await this.router.navigateByUrl('/app');
-    } catch (error) { this.error.set((error as Error).message); }
-    finally { this.busy.set(false); }
+  openWorkspace() {
+    return this.router.navigateByUrl('/app');
   }
 }

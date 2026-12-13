@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Injectable, Module, Post, Query, Req, Res,
+  BadRequestException, Body, Controller, Get, Injectable, Module, Post, Query, Req, Res,
   UnauthorizedException, ServiceUnavailableException, HttpException,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -9,8 +9,11 @@ import { CodeChallengeMethod, OAuth2Client } from 'google-auth-library';
 import { z } from 'zod';
 import { Store } from '../store';
 import { parse } from '../validation';
+import { guestSetup, isAdult, type GuestProfile } from './guest-profile';
 
-export type Session = { actor: string; kind: 'guest' | 'member'; adult: boolean };
+export type Session =
+  | { actor: string; kind: 'guest'; adult: true; profile: GuestProfile }
+  | { actor: string; kind: 'member'; adult: boolean };
 const cookieName = 'ts_session';
 export const siteOrigin = () => process.env.PUBLIC_ORIGIN ?? 'http://localhost:4200';
 const cookieOptions = (): CookieOptions => ({ httpOnly: true, sameSite: 'lax', secure: siteOrigin().startsWith('https:'), path: '/' });
@@ -41,7 +44,10 @@ export class Identity {
   async read(header?: string) {
     const key = this.sessionKey(header);
     const data = key && await this.store.redis.get(key);
-    return data ? JSON.parse(data) as Session : null;
+    if (!data) return null;
+    const session = JSON.parse(data) as Session;
+    if (session.kind === 'guest' && !session.profile) return null;
+    return session;
   }
 
   async require(header?: string, member = false) {
@@ -126,8 +132,9 @@ class IdentityController {
   @Post('guest')
   async guest(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     await this.identity.throttle('guest:' + req.ip, 10, 60);
-    parse(z.object({ adult: z.literal(true) }), body);
-    const session: Session = { actor: randomUUID(), kind: 'guest', adult: true };
+    const { nickname, gender, dateOfBirth } = parse(guestSetup, body);
+    if (!isAdult(dateOfBirth)) throw new BadRequestException('TalkSphere is for adults aged 18 and older.');
+    const session: Session = { actor: randomUUID(), kind: 'guest', adult: true, profile: { nickname, gender } };
     await this.identity.set(req, res, session);
     return session;
   }

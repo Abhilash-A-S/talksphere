@@ -1,0 +1,38 @@
+<dialog #dialog class="guest-setup" aria-labelledby="guest-setup-title" aria-describedby="guest-dob-note"
+  (cancel)="cancel($event)" (close)="reset()">
+  <header class="setup-header">
+    <div class="setup-brand"><span aria-hidden="true"></span>TalkSphere</div>
+    <button class="close" type="button" aria-label="Close guest setup" [disabled]="busy()" (click)="close()">×</button>
+  </header>
+  <form #setup="ngForm" (ngSubmit)="submit(setup)" ngNativeValidate [attr.aria-busy]="busy()">
+    <h2 id="guest-setup-title" tabindex="-1" autofocus>Set up your guest session</h2>
+    <fieldset [disabled]="busy()">
+      <label for="guest-nickname">Nickname</label>
+      <input id="guest-nickname" name="nickname" ngModel required minlength="2" maxlength="40"
+        autocomplete="nickname" placeholder="e.g. Alex">
+
+      <label for="guest-gender">Gender <span>(optional)</span></label>
+      <div class="select-field">
+        <select id="guest-gender" name="gender" [ngModel]="null">
+          <option [ngValue]="null">Prefer not to say</option>
+          @for (choice of genderOptions; track choice.value) {
+            <option [ngValue]="choice.value">{{ choice.label }}</option>
+          }
+        </select>
+      </div>
+
+      <label for="guest-dob">Date of birth</label>
+      <div class="date-field">
+        <input id="guest-dob" name="dateOfBirth" type="date" ngModel autocomplete="bday"
+          required aria-describedby="guest-dob-note">
+        <span class="date-placeholder" aria-hidden="true">YYYY-MM-DD</span>
+      </div>
+      <p class="help" id="guest-dob-note">Used for the 18+ check. Never saved.</p>
+    </fieldset>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    <div class="actions">
+      <button class="primary" type="submit" [disabled]="busy()">{{ busy() ? 'Joining…' : 'Enter as guest' }}</button>
+      <button class="secondary" type="button" [disabled]="busy()" (click)="close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
