@@ -1,0 +1,40 @@
+:host { display: block; min-width: 0; }
+.friends-page { max-width: 49rem; color: #faf6ff; }
+h1 { margin: 0 0 1.35rem; font-size: clamp(1.7rem, 3vw, 2.1rem); letter-spacing: -.027em; }
+h2 { margin: 0 0 .72rem; font-size: 1.26rem; }
+section > section + section { margin-top: 1.4rem; }
+ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .58rem; }
+.contact {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem .9rem;
+  padding: .82rem .95rem; border: 1px solid #514360; border-radius: .9rem;
+  background: linear-gradient(108deg, #251d33, #2a2137);
+}
+.identity { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+.avatar {
+  flex: 0 0 3rem; width: 3rem; height: 3rem; display: grid; place-items: center;
+  border-radius: 50%; background: #c197f4; color: #20132e; font-weight: 750; overflow: hidden;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.name { min-width: 0; display: grid; gap: .23rem; overflow-wrap: anywhere; }
+.name strong { font-size: 1.06rem; }
+.name span, .hint { color: #d5c7e0; font-size: .94rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { min-height: 2.75rem; border-radius: .65rem; font-weight: 650; padding-inline: 1rem; }
+button:focus-visible { outline: 2px solid #e4c4ff; outline-offset: 2px; }
+.primary { border-color: transparent; background: #c197f4; color: #20132e; }
+.outline { border-color: #b792d6; background: transparent; color: #faf6ff; }
+.danger { border-color: #d988a0; color: #ffc5d2; }
+.more { background: transparent; border-color: transparent; min-width: 2.75rem; padding: .4rem; display: grid; place-items: center; }
+.more:is(:hover, [aria-expanded=true]) { background: #392d48; }
+.more svg { width: 1.15rem; height: 1.15rem; }
+.remove-confirm {
+  grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: .5rem; padding-top: .6rem; border-top: 1px solid #514360;
+}
+.feedback { margin: 0 0 .9rem; color: #e1d3ec; }
+.feedback[role=alert], .feedback p { color: #ffb9cb; }
+@media (max-width: 540px) {
+  .contact { grid-template-columns: minmax(0, 1fr); padding: .72rem; }
+  .contact > .actions { justify-content: flex-end; }
+  button { padding-inline: .72rem; }
+}

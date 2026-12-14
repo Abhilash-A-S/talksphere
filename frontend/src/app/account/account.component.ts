@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { genders, splitInterests, type Friend, type Gender, type Notice, type Profile } from '../core/models';
+import { genders, splitInterests, type Gender, type Notice, type Profile } from '../core/models';
 import { WorkspaceState } from '../workspace/workspace-state';
 import { ProfilePictureComponent } from './profile-picture/profile-picture.component';
 
@@ -10,10 +10,9 @@ import { ProfilePictureComponent } from './profile-picture/profile-picture.compo
   styleUrl: './account.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountComponent {
-  readonly section = input<'all' | 'friends' | 'activity' | 'profile'>('all');
+  readonly section = input<'all' | 'activity' | 'profile'>('all');
   readonly state = inject(WorkspaceState);
   readonly genders = genders;
-  readonly friends = signal<Friend[]>([]);
   readonly notices = signal<Notice[]>([]);
   readonly blocks = signal<{ peer: string; name: string }[]>([]);
   private readonly profileDetails = computed(() => {
@@ -40,12 +39,10 @@ export class AccountComponent {
   }
 
   async refresh() {
-    const [friends, notices, blocks] = await Promise.all([
-      this.state.api.request<Friend[]>('friends'),
+    const [notices, blocks] = await Promise.all([
       this.state.api.request<Notice[]>('notifications'),
       this.state.api.request<{ peer: string; name: string }[]>('blocks'),
     ]);
-    this.friends.set(friends);
     this.notices.set(notices);
     this.blocks.set(blocks);
   }

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal, 
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
+import { FriendsComponent } from '../account/friends/friends.component';
 import { AccountComponent } from '../account/account.component';
 import { ChatComponent } from '../chat/chat.component';
 import type { Profile, Room, Session } from '../core/models';
@@ -15,7 +16,7 @@ import { WorkspaceState } from './workspace-state';
   host: {
     '(document:pointerdown)': 'state.sounds.unlock()',
     '(document:keydown)': 'state.sounds.unlock()',
-  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet, ProfilePictureComponent, ConversationListComponent],
+  }, imports: [FormsModule, AccountComponent, ChatComponent, DiscoverComponent, NgTemplateOutlet, ProfilePictureComponent, ConversationListComponent, FriendsComponent],
   providers: [WorkspaceState], templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })

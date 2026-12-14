@@ -25,6 +25,7 @@ export class WorkspaceState {
   readonly error = signal('');
   readonly notice = signal('');
   readonly accountChanged = signal(0);
+  readonly friendsChanged = signal(0);
   private historyVersion = 0;
   private roomsVersion = 0;
   private discoveryVersion = 0;
@@ -62,6 +63,7 @@ export class WorkspaceState {
       if (this.current()?.id === roomId) this.messages.update(rows => rows.filter(row => row.id !== messageId));
       if (session.kind === 'member') void this.run(() => this.refreshRooms());
     });
+    socket.on('friendship-changed', () => this.friendsChanged.update(value => value + 1));
     socket.on('notification', (notice: Notice) => {
       this.notice.set(notice.text);
       this.accountChanged.update(value => value + 1);
@@ -74,6 +76,7 @@ export class WorkspaceState {
       if (session.kind === 'member') {
         void this.run(() => this.refreshRooms());
         this.accountChanged.update(value => value + 1);
+        this.friendsChanged.update(value => value + 1);
       }
     });
     socket.on('disconnect', () => {
@@ -84,7 +87,10 @@ export class WorkspaceState {
     socket.on('connect', () => {
       const room = this.current();
       if (room && !room.guest) void this.run(() => this.openRoom(room));
-      if (session.kind === 'member') void this.run(() => this.refreshRooms());
+      if (session.kind === 'member') {
+        this.friendsChanged.update(value => value + 1);
+        void this.run(() => this.refreshRooms());
+      }
     });
     socket.connect();
   }

@@ -17,20 +17,6 @@
     </form>
   </section>
 }
-@if (section() === 'all' || section() === 'friends') {
-  <section class="panel">
-    <h2>Friends and requests</h2>
-    @for (friend of friends(); track friend.peer) {
-      <div class="row">
-        <span>{{ friend.name }} · {{ friend.accepted ? 'Friend' : friend.incoming ? 'Incoming request' : 'Request sent' }}</span>
-        @if (friend.incoming && !friend.accepted) {
-          <button type="button" (click)="update('friends/' + friend.peer, 'PATCH')">Accept request</button>
-        }
-        <button type="button" (click)="update('friends/' + friend.peer, 'DELETE')">{{ friend.accepted ? 'Remove friend' : friend.incoming ? 'Decline request' : 'Cancel request' }}</button>
-      </div>
-    } @empty { <p>No friends or pending requests.</p> }
-  </section>
-}
 @if (section() === 'all' || section() === 'activity') {
   <section class="panel">
     <h2>Notifications</h2>

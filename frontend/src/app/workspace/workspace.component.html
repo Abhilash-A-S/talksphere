@@ -123,7 +123,7 @@
 
         @if (session.kind === 'member') {
           @switch (section()) {
-            @case ('friends') { <app-account section="friends" /> }
+            @case ('friends') { <app-friends (opened)="openConversation($event)" /> }
             @case ('activity') { <app-account section="activity" /> }
             @case ('profile') { <app-account section="profile" /> }
           }

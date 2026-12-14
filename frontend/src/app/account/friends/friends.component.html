@@ -1,0 +1,79 @@
+<section class="friends-page" aria-labelledby="friends-title">
+  <h1 id="friends-title">Friends &amp; requests</h1>
+  @if (loading()) {
+    <p class="hint" role="status">Loading friends and requests…</p>
+  } @else {
+    @if (loadError()) {
+      <div class="feedback">
+        <p role="alert">{{ loadError() }}</p>
+        <button type="button" class="outline" (click)="refresh()">Try again</button>
+      </div>
+    }
+    @if (actionError()) { <p class="feedback" role="alert">{{ actionError() }}</p> }
+    @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
+    @if (!loadError() || contacts().length) {
+      <section aria-labelledby="requests-heading">
+        <h2 id="requests-heading">Friend requests</h2>
+        <ul>
+          @for (friend of requests(); track friend.peer) {
+            <li class="contact">
+              <ng-container [ngTemplateOutlet]="identity" [ngTemplateOutletContext]="{ $implicit: friend }" />
+              <div class="actions">
+                @if (friend.incoming) {
+                  <button type="button" class="primary" [disabled]="!!pending()" (click)="update(friend, 'accept')">Accept</button>
+                  <button type="button" class="outline" [disabled]="!!pending()" (click)="update(friend, 'decline')">Decline</button>
+                } @else {
+                  <button type="button" class="outline" [disabled]="!!pending()" (click)="update(friend, 'cancel')">Cancel request</button>
+                }
+              </div>
+            </li>
+          } @empty {
+            <li class="hint">No pending friend requests.</li>
+          }
+        </ul>
+      </section>
+      <section aria-labelledby="confirmed-heading">
+        <h2 id="confirmed-heading">Friends</h2>
+        <ul>
+          @for (friend of friends(); track friend.peer) {
+            <li class="contact">
+              <ng-container [ngTemplateOutlet]="identity" [ngTemplateOutletContext]="{ $implicit: friend }" />
+              <div class="actions">
+                <button type="button" class="primary" [disabled]="!!pending()" (click)="open(friend)">Message</button>
+                <button type="button" class="more" [attr.aria-label]="'Manage friendship with ' + friend.name"
+                  [attr.aria-expanded]="removing() === friend.peer" [disabled]="!!pending()"
+                  (click)="removing.set(removing() === friend.peer ? null : friend.peer)">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+                </button>
+              </div>
+              @if (removing() === friend.peer) {
+                <div class="remove-confirm">
+                  <span>Remove {{ friend.name }} from your friends?</span>
+                  <div class="actions">
+                    <button type="button" class="outline danger" [disabled]="!!pending()" (click)="update(friend, 'remove')">Remove friend</button>
+                    <button type="button" class="outline" [disabled]="!!pending()" (click)="removing.set(null)">Keep friend</button>
+                  </div>
+                </div>
+              }
+            </li>
+          } @empty {
+            <li class="hint">No friends yet.</li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</section>
+
+<ng-template #identity let-friend>
+  <div class="identity">
+    <span class="avatar" aria-hidden="true">
+      @if (friend.avatarUrl; as avatar) { <img [src]="avatar" alt="" width="48" height="48"> }
+      @else { {{ initials(friend.name) }} }
+    </span>
+    <div class="name">
+      <strong>{{ friend.name }}</strong>
+      <span>{{ friend.accepted ? 'Your friend' : friend.incoming ? 'Incoming request' : 'Request sent' }}</span>
+    </div>
+  </div>
+</ng-template>

@@ -251,11 +251,16 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal((await request('conversations/' + room.id + '/messages', outsider.cookie)).response.status, 404);
   assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).value[0].id, newMessage.id);
   assert.equal((await request('conversations/' + room.id + '/messages/' + message.id, second.cookie, 'DELETE')).response.status, 404);
+  const cancellation = await request('friends/' + second.id + '?action=cancel', first.cookie, 'DELETE');
+  assert.equal(cancellation.response.status, 404);
   assert.equal((await request('friends/' + second.id, first.cookie, 'POST', {})).value.created, true);
   assert.equal((await request('friends/' + second.id, first.cookie, 'POST', {})).value.created, false);
   assert.equal((await request('friends/' + second.id, first.cookie, 'PATCH')).response.status, 404);
   assert.equal((await request('friends/' + first.id, second.cookie, 'PATCH')).response.status, 200);
+  assert.equal((await request('friends/' + second.id + '?action=cancel', first.cookie, 'DELETE')).response.status, 404);
   assert.equal((await request('friends', first.cookie)).value[0].accepted, true);
+  assert.equal((await request('friends', first.cookie)).value[0].conversationId, room.id);
+  assert.equal((await request('friends', second.cookie)).value[0].avatarUrl, '/api/people/' + first.id + '/avatar');
   assert.ok((await request('notifications', second.cookie)).value.some(notice => notice.text.includes('friend request')));
   const deleted = await request('conversations/' + room.id + '/messages/' + message.id, first.cookie, 'DELETE');
   assert.equal(deleted.response.status, 200);
