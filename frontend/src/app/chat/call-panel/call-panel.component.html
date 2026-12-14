@@ -2,7 +2,7 @@
 @if (media.incoming(); as invite) {
   <section class="prompt incoming" aria-labelledby="incoming-title">
     <div role="status"><h2 id="incoming-title">Incoming {{ invite.kind }} call</h2></div>
-    <div class="avatar" aria-hidden="true">{{ initial() }}</div>
+    <ng-container [ngTemplateOutlet]="partnerAvatar" />
     <div>
       <p class="partner">{{ partner() }}</p>
       <p class="hint">{{ invite.kind === 'video' ? 'Your microphone and camera stay off until you accept.' : 'Your microphone stays off until you accept.' }}</p>
@@ -15,7 +15,7 @@
 } @else if (media.call(); as call) {
   @if (media.phase() === 'ringing') {
     <section class="prompt outgoing" aria-labelledby="outgoing-title">
-      <div class="avatar" aria-hidden="true">{{ initial() }}</div>
+      <ng-container [ngTemplateOutlet]="partnerAvatar" />
       <div role="status">
         <h2 id="outgoing-title">{{ partner() }}</h2>
         <p>Waiting for acceptance</p>
@@ -48,7 +48,7 @@
         }
         <div class="person">
           @if (call.kind === 'audio' || !media.video() || !media.peerCamera()) {
-            <div class="avatar" aria-hidden="true">{{ initial() }}</div>
+            <ng-container [ngTemplateOutlet]="partnerAvatar" />
           }
           <p class="partner">{{ partner() }}</p>
           <span role="status" class="connection" [class.connected]="media.phase() === 'connected'">
@@ -91,3 +91,10 @@
 } @else if (media.status()) {
   <p class="call-notice" role="status">{{ media.status() }}</p>
 }
+
+<ng-template #partnerAvatar>
+  <div class="avatar" aria-hidden="true">
+    @if (avatarUrl(); as avatar) { <img [src]="avatar" alt=""> }
+    @else { {{ initial() }} }
+  </div>
+</ng-template>

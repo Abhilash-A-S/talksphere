@@ -124,3 +124,15 @@
   .guest-chat-page.incoming-call .mobile-header { display: flex; flex-shrink: 0; }
   .guest-chat-page.incoming-call .session-actions { display: none; }
 }
+
+.setup-page {
+  grid-column: 1 / -1; min-width: 0; padding: 1rem clamp(.85rem, 4vw, 3rem) 2rem;
+  background: radial-gradient(ellipse at 50% 19%, #39254f, transparent 54%);
+}
+.setup-header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.setup-panel {
+  width: min(100%, 32rem); margin: clamp(1.2rem, 6vh, 4.4rem) auto 0; padding: clamp(1rem, 4vw, 2rem);
+  border-radius: 1rem; box-shadow: 0 1.2rem 3rem #120c1c66;
+}
+.setup-panel h1 { margin: 0; font-size: clamp(1.45rem, 5vw, 2rem); letter-spacing: -.025em; }
+.setup-panel > p { margin: .48rem 0 1.35rem; color: var(--discover-muted); }

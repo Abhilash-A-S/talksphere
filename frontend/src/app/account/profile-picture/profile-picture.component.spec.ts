@@ -1,0 +1,32 @@
+import { provideHttpClient } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { expect, it, vi } from 'vitest';
+import { ProfilePictureComponent } from './profile-picture.component';
+import { ProfilePictureService } from './profile-picture.service';
+
+it('requires a picture choice, previews an avatar, and emits only after a successful save', async () => {
+  TestBed.configureTestingModule({ imports: [ProfilePictureComponent], providers: [provideHttpClient()] });
+  const service = TestBed.inject(ProfilePictureService);
+  const option = { id: 'moon', label: 'Lavender moon', url: '/api/profile/avatars/moon' };
+  const profile = { id: 'me', name: 'Taylor', gender: null, interests: [], avatarUrl: '/api/people/me/avatar', hasAvatar: false };
+  vi.spyOn(service, 'options').mockResolvedValue([option]);
+  const save = vi.spyOn(service, 'save').mockResolvedValue({ ...profile, hasAvatar: true });
+  const fixture = TestBed.createComponent(ProfilePictureComponent);
+  fixture.componentRef.setInput('profile', profile);
+  fixture.componentRef.setInput('onboarding', true);
+  const saved = vi.fn();
+  fixture.componentInstance.saved.subscribe(saved);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const host = fixture.nativeElement as HTMLElement;
+  expect(host.querySelector<HTMLButtonElement>('.save')?.disabled).toBe(true);
+  host.querySelector<HTMLInputElement>('input[type=radio]')!.click();
+  fixture.detectChanges();
+  expect(host.querySelector('.preview img')?.getAttribute('src')).toBe(option.url);
+  expect(saved).not.toHaveBeenCalled();
+  host.querySelector<HTMLButtonElement>('.save')!.click();
+  await fixture.whenStable();
+  expect(save).toHaveBeenCalledWith({ preset: option });
+  expect(saved).toHaveBeenCalledWith({ ...profile, hasAvatar: true });
+});

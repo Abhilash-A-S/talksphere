@@ -1,0 +1,38 @@
+<div class="picture-picker">
+  <div class="identity">
+    <div class="preview">
+      @if (preview(); as source) {
+        <img [src]="source" alt="Profile picture preview" width="88" height="88">
+      } @else {
+        <span aria-hidden="true">{{ profile().name.charAt(0).toLocaleUpperCase() }}</span>
+      }
+    </div>
+    <div>
+      <strong>{{ profile().name }}</strong>
+      <span class="hint">Profile picture</span>
+    </div>
+  </div>
+
+  <div class="upload">
+    <label class="upload-button">
+      Upload a photo
+      <input type="file" [accept]="accepted" (change)="photo($event)" [disabled]="busy()">
+    </label>
+    <p class="hint">JPEG, PNG or WebP, up to 1 MB</p>
+  </div>
+
+  <fieldset [disabled]="busy()">
+    <legend>Choose an avatar</legend>
+    @if (loading()) { <p role="status">Loading avatars…</p> }
+    @if (catalogError()) {
+      <p role="alert">Could not load avatars.</p>
+      <button type="button" (click)="loadAvatars()">Retry avatars</button>
+    }
+    <app-avatar-options group="member-avatar" [options]="choices()" [selected]="selectedId()" (picked)="select($event)" />
+  </fieldset>
+
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  <button class="save" type="button" [disabled]="!choice() || busy()" (click)="save()">
+    {{ busy() ? 'Saving…' : onboarding() ? 'Save and continue' : 'Save profile picture' }}
+  </button>
+</div>

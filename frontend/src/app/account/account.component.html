@@ -2,12 +2,7 @@
   <section class="panel">
     <h2>Profile</h2>
     @if (state.profile(); as profile) {
-      @if (profile.hasAvatar || avatarVersion()) {
-        <img [src]="profile.avatarUrl + '?v=' + avatarVersion()" alt="Your profile photo" width="64" height="64">
-      }
-      <label>Profile photo (JPEG, PNG or WebP, up to 1 MB)
-        <input type="file" accept="image/jpeg,image/png,image/webp" (change)="avatar($event)">
-      </label>
+      <app-profile-picture [profile]="profile" (saved)="pictureSaved($event)" />
     }
     <form (ngSubmit)="save()">
       <label>Display name <input name="name" [(ngModel)]="name" required minlength="2" maxlength="60"></label>

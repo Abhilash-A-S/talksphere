@@ -29,6 +29,16 @@
       </div>
       <p class="help" id="guest-dob-note">Used for the 18+ check. Never saved.</p>
     </fieldset>
+    <fieldset class="guest-avatars" [disabled]="busy()">
+      <legend>Choose a guest avatar</legend>
+      @if (avatarLoading()) { <p class="help" role="status">Loading avatars…</p> }
+      @if (avatarUnavailable()) {
+        <p class="help">Avatars couldn’t load. Your initial will be used for this session.</p>
+        <button class="retry-avatars" type="button" (click)="loadAvatars()">Retry avatars</button>
+      }
+      <app-avatar-options group="guest-avatar" [options]="options()" [selected]="avatar()" [compact]="true"
+        (picked)="avatar.set($event.id)" />
+    </fieldset>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <div class="actions">
       <button class="primary" type="submit" [disabled]="busy()">{{ busy() ? 'Joining…' : 'Enter as guest' }}</button>

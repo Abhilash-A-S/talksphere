@@ -132,9 +132,9 @@ class IdentityController {
   @Post('guest')
   async guest(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     await this.identity.throttle('guest:' + req.ip, 10, 60);
-    const { nickname, gender, dateOfBirth } = parse(guestSetup, body);
+    const { nickname, gender, avatar, dateOfBirth } = parse(guestSetup, body);
     if (!isAdult(dateOfBirth)) throw new BadRequestException('TalkSphere is for adults aged 18 and older.');
-    const session: Session = { actor: randomUUID(), kind: 'guest', adult: true, profile: { nickname, gender } };
+    const session: Session = { actor: randomUUID(), kind: 'guest', adult: true, profile: { nickname, gender, ...(avatar ? { avatar } : {}) } };
     await this.identity.set(req, res, session);
     return session;
   }

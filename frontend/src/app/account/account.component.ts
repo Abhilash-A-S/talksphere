@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { genders, splitInterests, type Friend, type Gender, type Notice, type Profile } from '../core/models';
 import { WorkspaceState } from '../workspace/workspace-state';
+import { ProfilePictureComponent } from './profile-picture/profile-picture.component';
 
 @Component({
-  selector: 'app-account', imports: [FormsModule, DatePipe], templateUrl: './account.component.html',
+  selector: 'app-account', imports: [FormsModule, DatePipe, ProfilePictureComponent], templateUrl: './account.component.html',
   styleUrl: './account.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountComponent {
@@ -15,7 +16,10 @@ export class AccountComponent {
   readonly friends = signal<Friend[]>([]);
   readonly notices = signal<Notice[]>([]);
   readonly blocks = signal<{ peer: string; name: string }[]>([]);
-  readonly avatarVersion = signal(0);
+  private readonly profileDetails = computed(() => {
+    const profile = this.state.profile();
+    return profile ? { name: profile.name, gender: profile.gender, interests: profile.interests.join(', ') } : null;
+  }, { equal: (a, b) => a?.name === b?.name && a?.gender === b?.gender && a?.interests === b?.interests });
   readonly saving = signal(false);
   name = '';
   gender: Gender | null = null;
@@ -23,11 +27,11 @@ export class AccountComponent {
 
   constructor() {
     effect(() => {
-      const profile = this.state.profile();
+      const profile = this.profileDetails();
       if (!profile) return;
       this.name = profile.name;
       this.gender = profile.gender;
-      this.interests = profile.interests.join(', ');
+      this.interests = profile.interests;
     });
     effect(() => {
       this.state.accountChanged();
@@ -59,23 +63,9 @@ export class AccountComponent {
     this.saving.set(false);
   }
 
-  async avatar(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    await this.state.run(async () => {
-      if (file.size > 1_048_576) throw new Error('Choose an image under 1 MB.');
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1]);
-        reader.onerror = () => reject(new Error('Could not read the image.'));
-        reader.readAsDataURL(file);
-      });
-      await this.state.api.request('profile/avatar', 'PUT', { base64 });
-      this.avatarVersion.update(value => value + 1);
-      this.state.notice.set('Profile photo saved.');
-    });
+  pictureSaved(profile: Profile) {
+    this.state.profile.set(profile);
+    this.state.notice.set('Profile picture saved.');
   }
 
   async update(path: string, method: 'PATCH' | 'DELETE') {

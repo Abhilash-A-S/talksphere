@@ -2,7 +2,7 @@
   [class.video-active]="state.media.call()?.kind === 'video'"
   [class.mobile-chat-visible]="mobileChat()"
   [class.awaiting-call]="state.media.incoming() || state.media.phase() === 'ringing'">
-  <app-call-panel [partner]="state.current()?.name ?? 'Your match'" [actor]="actor()"
+  <app-call-panel [partner]="state.current()?.name ?? 'Your match'" [avatarUrl]="state.current()?.avatarUrl" [actor]="actor()"
     [chatVisible]="mobileChat()" (toggleChat)="mobileChat.update(value => !value)" />
 @if (state.current(); as activeRoom) {
   @if (activeRoom.guest) {
@@ -14,7 +14,10 @@
         </button>
         <p class="mobile-title">Guest chat</p>
         <div class="guest-identity">
-          <div class="guest-avatar" aria-hidden="true">{{ guestInitial(activeRoom.name) }}</div>
+          <div class="guest-avatar" aria-hidden="true">
+            @if (activeRoom.avatarUrl; as avatar) { <img [src]="avatar" alt=""> }
+            @else { {{ guestInitial(activeRoom.name) }} }
+          </div>
           <div class="guest-name">
             <h2>{{ activeRoom.name }}</h2>
             <span class="temporary">Temporary chat</span>
@@ -99,7 +102,7 @@
       <button type="button" [disabled]="!state.live.connected() || state.media.requesting() || state.media.call() || state.media.incoming()" (click)="state.run(state.media.request.bind(state.media, room.id, 'audio'))">Request audio call</button>
       @if (member()) {
         <button type="button" [disabled]="!state.live.connected() || state.media.requesting() || state.media.call() || state.media.incoming()" (click)="state.run(state.media.request.bind(state.media, room.id, 'video'))">Request video call</button>
-        <button type="button" (click)="friend()">Send friend request</button>
+        <button type="button" (click)="friend()" [disabled]="sendingFriendRequest()">Send friend request</button>
         <button type="button" (click)="confirming.set('clear')">Clear my history</button>
       }
       <button type="button" (click)="confirming.set('block')">Block</button>

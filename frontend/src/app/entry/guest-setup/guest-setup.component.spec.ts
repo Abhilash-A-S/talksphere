@@ -2,11 +2,17 @@ import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { Api } from '../../core/api';
+import { AvatarCatalog } from '../../shared/avatar-options/avatar-catalog';
 import { GuestSetupComponent } from './guest-setup.component';
 
 describe('GuestSetupComponent', () => {
   it('requires the nickname and date, then displays age rejection without navigating', async () => {
     TestBed.configureTestingModule({ imports: [GuestSetupComponent], providers: [provideHttpClient()] });
+    const avatars = [
+      { id: 'moon', label: 'Lavender moon', url: '/api/profile/avatars/moon' },
+      { id: 'wave', label: 'Blue wave', url: '/api/profile/avatars/wave' },
+    ];
+    vi.spyOn(TestBed.inject(AvatarCatalog), 'options').mockResolvedValue(avatars);
     const fixture = TestBed.createComponent(GuestSetupComponent);
     const createGuest = vi.spyOn(TestBed.inject(Api), 'createGuest')
       .mockRejectedValue(new Error('TalkSphere is for adults aged 18 and older.'));
@@ -25,12 +31,15 @@ describe('GuestSetupComponent', () => {
       input.value = value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
+    await fixture.componentInstance.loadAvatars();
+    fixture.detectChanges();
+    form.querySelector<HTMLInputElement>('[aria-label="Blue wave"]')!.click();
     fill('nickname', 'Alex');
     fill('dateOfBirth', '2026-01-01');
     submit();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(createGuest).toHaveBeenCalledWith({ nickname: 'Alex', gender: null, dateOfBirth: '2026-01-01' });
+    expect(createGuest).toHaveBeenCalledWith({ nickname: 'Alex', gender: null, dateOfBirth: '2026-01-01', avatar: 'wave' });
     expect(host.querySelector('[role=alert]')?.textContent).toContain('18 and older');
     expect(joined).not.toHaveBeenCalled();
   });

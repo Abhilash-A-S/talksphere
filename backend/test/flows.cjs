@@ -119,7 +119,8 @@ test('guests match, chat and consent to audio without saving a conversation', as
   assert.equal(underage.cookie, undefined);
   assert.equal((await request('auth/guest', '', 'POST', guest, 'https://invalid.example')).response.status, 403);
   const first = await request('auth/guest', '', 'POST', guest);
-  const second = await request('auth/guest', '', 'POST', { ...guest, nickname: 'Mira', gender: 'female' });
+  const second = await request('auth/guest', '', 'POST', { ...guest, nickname: 'Mira', gender: 'female', avatar: 'wave' });
+  assert.equal((await request('auth/guest', '', 'POST', { ...guest, avatar: 'unknown' })).response.status, 400);
   assert.equal(first.response.status, 201);
   assert.equal(second.response.status, 201);
   guestIds.push(first.value.actor, second.value.actor);
@@ -144,6 +145,7 @@ test('guests match, chat and consent to audio without saving a conversation', as
   await send(a, 'match-respond', { matchId: offer.id, accept: true }, false);
   const room = await match(a, b, ['Alex', 'Mira'], 'female');
   assert.equal(room.guest, true);
+  assert.equal(room.avatarUrl, '/api/profile/avatars/wave');
   const delivery = event(b, 'message');
   const msg = await send(a, 'message', { roomId: room.id, text: 'guest message' });
   assert.equal((await delivery).id, msg.id);
@@ -184,6 +186,7 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   const outsider = await seedMember('Outsider');
   const a = await connect(first.cookie);
   const b = await connect(second.cookie);
+  await send(a, 'discover', { mode: 'random', interests: [], channel: 'text' }, false);
   const profile = await request('profile', first.cookie, 'PATCH', { name: 'First', gender: 'female', interests: ['FILM', 'film'] });
   assert.deepEqual(profile.value.interests, ['film']);
   const validPng = await require('sharp')({
@@ -192,6 +195,19 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   const avatar = await request('profile/avatar', first.cookie, 'PUT', { base64: validPng.toString('base64') });
   assert.equal(avatar.response.status, 200, JSON.stringify(avatar.value));
   assert.equal(avatar.value.hasAvatar, true);
+  const catalog = await request('profile/avatars', second.cookie);
+  assert.equal(catalog.value.length, 4);
+  assert.equal((await request('profile/avatars', '')).response.status, 200);
+  assert.equal((await request('profile/avatar', second.cookie, 'PUT', { preset: 'invalid' })).response.status, 400);
+  assert.equal((await request('profile', second.cookie)).value.hasAvatar, false);
+  const preset = catalog.value[0];
+  const preview = await request(preset.url.replace('/api/', ''), second.cookie);
+  const selection = await request('profile/avatar', second.cookie, 'PUT', { preset: preset.id });
+  assert.equal(selection.value.hasAvatar, true);
+  const savedPicture = await request('people/' + second.id + '/avatar', second.cookie);
+  assert.equal(savedPicture.response.headers.get('content-type'), 'image/webp');
+  assert.deepEqual(await savedPicture.response.bytes(), await preview.response.bytes());
+
   const room = await match(a, b);
   assert.equal(room.guest, false);
   assert.equal((await request('people/' + first.id + '/avatar', second.cookie)).response.headers.get('content-type'), 'image/webp');
@@ -218,7 +234,8 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal((await request('conversations/' + room.id + '/messages', outsider.cookie)).response.status, 404);
   assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).value[0].id, message.id);
   assert.equal((await request('conversations/' + room.id + '/messages/' + message.id, second.cookie, 'DELETE')).response.status, 404);
-  await request('friends/' + second.id, first.cookie, 'POST', {});
+  assert.equal((await request('friends/' + second.id, first.cookie, 'POST', {})).value.created, true);
+  assert.equal((await request('friends/' + second.id, first.cookie, 'POST', {})).value.created, false);
   assert.equal((await request('friends/' + second.id, first.cookie, 'PATCH')).response.status, 404);
   assert.equal((await request('friends/' + first.id, second.cookie, 'PATCH')).response.status, 200);
   assert.equal((await request('friends', first.cookie)).value[0].accepted, true);

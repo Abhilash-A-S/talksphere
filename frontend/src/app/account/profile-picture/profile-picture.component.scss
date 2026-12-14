@@ -1,0 +1,22 @@
+:host { display: block; min-width: 0; }
+.picture-picker { display: grid; gap: 1.15rem; }
+.identity { display: flex; align-items: center; gap: .95rem; }
+.identity strong { display: block; overflow-wrap: anywhere; }
+.preview {
+  display: grid; place-items: center; flex: 0 0 5.5rem; width: 5.5rem; height: 5.5rem;
+  border-radius: 50%; overflow: hidden; border: 2px solid #c09af5; background: #382750;
+  color: #ecd8ff; font-size: 2rem; font-weight: 700;
+}
+.preview img { width: 100%; height: 100%; object-fit: cover; }
+.hint { color: #d3c7df; margin: .3rem 0 0; font-size: .88rem; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { padding: 0 0 .6rem; font-weight: 700; }
+.upload-button { display: inline-flex; align-items: center; min-height: 2.75rem; margin: 0; }
+.upload-button, .save {
+  position: relative; padding: .55rem .9rem; border-radius: .68rem;
+  border: 1px solid #a284bc; color: #faf7ff; font-weight: 700; cursor: pointer;
+}
+.upload-button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.upload-button:focus-within { outline: 2px solid #e1bdff; outline-offset: 2px; }
+.save { background: #c09af5; color: #21132f; border-color: transparent; min-height: 2.75rem; }
+.error { color: #ffb0c1; margin: 0; }

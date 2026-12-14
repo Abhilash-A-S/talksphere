@@ -118,6 +118,9 @@ fieldset input::placeholder { color: var(--muted); }
   line-height: 1.4;
 }
 
+.guest-avatars { margin-top: 1rem; }
+.guest-avatars legend { padding: 0 0 .5rem; font-size: .86rem; font-weight: 650; }
+.retry-avatars { margin-top: .45rem; }
 .error { margin: .75rem 0 0; color: #ffabbf; font-size: .88rem; }
 .actions { display: grid; gap: .62rem; margin-top: 1.15rem; }
 
@@ -203,7 +206,7 @@ h2:focus { outline: none; }
   fieldset input, fieldset select, .actions button { min-height: 2.75rem; }
   fieldset input, fieldset select { font-size: 1rem; }
   label { margin-top: 1.18rem; }
-  .actions { margin-top: 2.8rem; }
+  .actions { margin-top: 1.3rem; }
 }
 
 @media (max-width: 600px) and (max-height: 650px) {
