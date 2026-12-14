@@ -49,6 +49,7 @@ export class Realtime implements OnModuleDestroy {
     });
     io.on('connection', socket => this.connect(socket));
     this.social.events.on('notification', notice => io.to(this.actorRoom(notice.ownerId)).emit('notification', notice));
+    this.social.events.on('friendship', (actor: string, target: string) => this.emit([actor, target], 'friendship-changed', null));
     this.social.events.on('message-deleted', (roomId, messageId) => {
       void this.social.store.db.conversation.findUnique({ where: { id: roomId } }).then(room => {
         if (room) this.emit([room.firstId, room.secondId], 'message-deleted', { roomId, messageId });
@@ -261,7 +262,9 @@ export class Realtime implements OnModuleDestroy {
     if (this.guestRooms.has(actor)) throw new ForbiddenException('Leave the current conversation before searching.');
     const member = kind === 'member' ? await this.social.profile(actor) : null;
     if (member && !member.hasAvatar) throw new ForbiddenException('Add a profile picture before searching.');
-    const avatarUrl = kind === 'guest' ? avatarOptions.find(option => option.id === session.profile.avatar)?.url : undefined;
+    const avatarUrl = kind === 'guest'
+      ? avatarOptions.find(option => option.id === session.profile.avatar)?.url
+      : member?.hasAvatar ? member.avatarUrl : undefined;
     const profile: MatchProfile = { ...options, actor, kind, gender: kind === 'guest' ? session.profile.gender : member?.gender ?? null };
     if (profile.mode === 'interests' && !profile.interests.length) throw new ForbiddenException('Enter at least one interest.');
     if (this.queue.size >= 2000 && !this.queue.has(actor)) throw new ForbiddenException('Discovery is busy. Try again shortly.');
@@ -293,7 +296,7 @@ export class Realtime implements OnModuleDestroy {
       offer.actors.forEach((participant, index) => {
         this.offers.set(participant, offer);
         this.emit([participant], 'match-offered', {
-          id: matchId, name: offer.names[1 - index], avatarUrl: offer.avatars[1 - index], channel: offer.channel, expiresAt,
+          id: matchId, name: offer.names[1 - index], avatarUrl: offer.guest ? offer.avatars[1 - index] : undefined, channel: offer.channel, expiresAt,
         });
       });
       return { waiting: false };

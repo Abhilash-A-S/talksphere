@@ -145,19 +145,34 @@ class SocialController {
   @Get('conversations')
   async conversations(@Req() req: Request) {
     const { actor } = await this.member(req);
-    const rows = await this.db.conversation.findMany({
-      where: { OR: [{ firstId: actor }, { secondId: actor }] }, orderBy: { updatedAt: 'desc' }, take: 100,
-    });
-    const blocks = await this.db.block.findMany({ where: { OR: [{ ownerId: actor }, { targetId: actor }] } });
-    const blocked = new Set(blocks.map(row => row.ownerId === actor ? row.targetId : row.ownerId));
-    const peers = rows.map(row => row.firstId === actor ? row.secondId : row.firstId);
-    const accounts = await this.db.account.findMany({ where: { id: { in: peers } }, select: publicProfile });
-    const byId = new Map(accounts.map(account => [account.id, account]));
-    return rows.flatMap((row, index) => {
-      const peer = peers[index];
-      if (blocked.has(peer)) return [];
-      return [{ id: row.id, peer, name: byId.get(peer)?.name ?? 'Member', updatedAt: row.updatedAt }];
-    });
+    const rows = await this.db.$queryRaw<{
+      id: string; peer: string; name: string; hasAvatar: boolean; updatedAt: Date;
+      text: string | null; senderId: string | null; createdAt: Date | null;
+    }[]>`
+      SELECT c.id, peer.id AS peer, peer.name, (peer.avatar IS NOT NULL) AS "hasAvatar",
+        c."updatedAt", latest.text, latest."senderId", latest."createdAt"
+      FROM "Conversation" c
+      JOIN "Account" peer ON peer.id = CASE WHEN c."firstId" = ${actor} THEN c."secondId" ELSE c."firstId" END
+      LEFT JOIN LATERAL (
+        SELECT m.text, m."senderId", m."createdAt"
+        FROM "Message" m
+        WHERE m."roomId" = c.id AND m."createdAt" >
+          COALESCE(CASE WHEN c."firstId" = ${actor} THEN c."firstClearedAt" ELSE c."secondClearedAt" END, '-infinity'::timestamp)
+        ORDER BY m."createdAt" DESC, m.id DESC
+        LIMIT 1
+      ) latest ON true
+      WHERE (c."firstId" = ${actor} OR c."secondId" = ${actor})
+        AND NOT EXISTS (
+          SELECT 1 FROM "Block" b WHERE (b."ownerId" = ${actor} AND b."targetId" = peer.id)
+            OR (b."ownerId" = peer.id AND b."targetId" = ${actor})
+        )
+      ORDER BY latest."createdAt" DESC NULLS LAST, c."updatedAt" DESC, c.id DESC
+      LIMIT 100
+    `;
+    return rows.map(({ id, peer, name, hasAvatar, updatedAt, text, senderId, createdAt }) => ({
+      id, peer, name, updatedAt, avatarUrl: hasAvatar ? '/api/people/' + peer + '/avatar' : undefined,
+      lastMessage: text !== null && senderId && createdAt ? { text, senderId, createdAt } : null,
+    }));
   }
 
   @Get('conversations/:room/messages')
@@ -201,10 +216,24 @@ class SocialController {
   @Get('friends')
   async friends(@Req() req: Request) {
     const { actor } = await this.member(req);
-    const rows = await this.db.friendship.findMany({ where: { OR: [{ firstId: actor }, { secondId: actor }] }, take: 200 });
-    return Promise.all(rows.map(async row => {
-      const peer = row.firstId === actor ? row.secondId : row.firstId;
-      return { peer, name: (await this.social.profile(peer)).name, accepted: row.accepted, incoming: row.requesterId !== actor };
+    const rows = await this.db.$queryRaw<{
+      peer: string; name: string; hasAvatar: boolean; accepted: boolean; incoming: boolean; conversationId: string;
+    }[]>`
+      SELECT peer.id AS peer, peer.name, (peer.avatar IS NOT NULL) AS "hasAvatar",
+        f.accepted, (f."requesterId" <> ${actor}) AS incoming, c.id AS "conversationId"
+      FROM "Friendship" f
+      JOIN "Conversation" c ON c."firstId" = f."firstId" AND c."secondId" = f."secondId"
+      JOIN "Account" peer ON peer.id = CASE WHEN f."firstId" = ${actor} THEN f."secondId" ELSE f."firstId" END
+      WHERE (f."firstId" = ${actor} OR f."secondId" = ${actor})
+        AND NOT EXISTS (
+          SELECT 1 FROM "Block" b WHERE (b."ownerId" = ${actor} AND b."targetId" = peer.id)
+            OR (b."ownerId" = peer.id AND b."targetId" = ${actor})
+        )
+      ORDER BY f.accepted, lower(peer.name), peer.id
+      LIMIT 200
+    `;
+    return rows.map(({ hasAvatar, ...friend }) => ({
+      ...friend, avatarUrl: hasAvatar ? '/api/people/' + friend.peer + '/avatar' : undefined,
     }));
   }
 
@@ -216,11 +245,17 @@ class SocialController {
     await this.social.canContact(actor, target);
     const keys = pair(actor, target);
     if (!await this.db.conversation.findUnique({ where: { firstId_secondId: keys } })) throw new NotFoundException();
-    const created = await this.db.friendship.createMany({
-      data: { ...keys, requesterId: actor }, skipDuplicates: true,
+    const { name } = await this.social.profile(actor);
+    const notice = await this.db.$transaction(async tx => {
+      const created = await tx.friendship.createMany({ data: { ...keys, requesterId: actor }, skipDuplicates: true });
+      if (!created.count) return null;
+      return tx.notification.create({ data: { ownerId: target, text: name + ' sent you a friend request.' } });
     });
-    if (created.count) await this.social.notify(target, (await this.social.profile(actor)).name + ' sent you a friend request.');
-    return { ok: true, created: created.count > 0 };
+    if (notice) {
+      this.social.events.emit('notification', notice);
+      this.social.events.emit('friendship', actor, target);
+    }
+    return { ok: true, created: notice !== null };
   }
 
   @Patch('friends/:target')
@@ -228,18 +263,30 @@ class SocialController {
     const { actor } = await this.member(req);
     const target = parse(id, raw);
     await this.social.canContact(actor, target);
-    const changed = await this.db.friendship.updateMany({
-      where: { ...pair(actor, target), requesterId: target, accepted: false }, data: { accepted: true },
+    const { name } = await this.social.profile(actor);
+    const notice = await this.db.$transaction(async tx => {
+      const changed = await tx.friendship.updateMany({
+        where: { ...pair(actor, target), requesterId: target, accepted: false }, data: { accepted: true },
+      });
+      if (!changed.count) throw new NotFoundException('No pending incoming request.');
+      return tx.notification.create({ data: { ownerId: target, text: name + ' accepted your friend request.' } });
     });
-    if (!changed.count) throw new NotFoundException('No pending incoming request.');
-    await this.social.notify(target, (await this.social.profile(actor)).name + ' accepted your friend request.');
+    this.social.events.emit('notification', notice);
+    this.social.events.emit('friendship', actor, target);
     return { ok: true };
   }
 
   @Delete('friends/:target')
-  async unfriend(@Req() req: Request, @Param('target') raw: string) {
+  async unfriend(@Req() req: Request, @Param('target') raw: string, @Query('action') query?: string) {
     const { actor } = await this.member(req);
-    await this.db.friendship.deleteMany({ where: pair(actor, parse(id, raw)) });
+    const target = parse(id, raw);
+    const action = parse(z.enum(['decline', 'cancel', 'remove']).optional(), query);
+    const criteria = action === 'decline' ? { accepted: false, requesterId: target }
+      : action === 'cancel' ? { accepted: false, requesterId: actor }
+      : action === 'remove' ? { accepted: true } : {};
+    const deleted = await this.db.friendship.deleteMany({ where: { ...pair(actor, target), ...criteria } });
+    if (action && !deleted.count) throw new NotFoundException('This request or friendship has already changed.');
+    if (deleted.count) this.social.events.emit('friendship', actor, target);
     return { ok: true };
   }
 

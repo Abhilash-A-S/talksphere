@@ -230,15 +230,37 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal((await camera).enabled, true);
   await send(a, 'call-end', { callId });
   const message = await send(a, 'message', { roomId: room.id, text: 'persistent message' });
+  const archived = await db.conversation.create({ data: {
+    firstId: [first.id, outsider.id].sort()[0], secondId: [first.id, outsider.id].sort()[1],
+  } });
+  await db.message.create({ data: {
+    roomId: archived.id, senderId: outsider.id, text: 'older message', createdAt: new Date('2020-01-01T00:00:00Z'),
+  } });
+  const inbox = (await request('conversations', first.cookie)).value;
+  assert.equal(inbox[0].id, room.id);
+  assert.equal(inbox[0].avatarUrl, '/api/people/' + second.id + '/avatar');
+  assert.deepEqual(inbox[0].lastMessage, { text: message.text, senderId: first.id, createdAt: message.createdAt });
+  assert.equal(inbox[1].lastMessage.text, 'older message');
+  assert.equal((await request('conversations/' + room.id + '/history', second.cookie, 'DELETE')).response.status, 200);
+  assert.equal((await request('conversations', second.cookie)).value[0].lastMessage, null);
+  assert.equal((await request('conversations', first.cookie)).value[0].lastMessage.text, message.text);
+  const newMessage = await send(a, 'message', { roomId: room.id, text: 'after clear' });
+  const refreshed = (await request('conversations', second.cookie)).value;
+  assert.equal(refreshed[0].lastMessage.text, newMessage.text);
   b.close();
   assert.equal((await request('conversations/' + room.id + '/messages', outsider.cookie)).response.status, 404);
-  assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).value[0].id, message.id);
+  assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).value[0].id, newMessage.id);
   assert.equal((await request('conversations/' + room.id + '/messages/' + message.id, second.cookie, 'DELETE')).response.status, 404);
+  const cancellation = await request('friends/' + second.id + '?action=cancel', first.cookie, 'DELETE');
+  assert.equal(cancellation.response.status, 404);
   assert.equal((await request('friends/' + second.id, first.cookie, 'POST', {})).value.created, true);
   assert.equal((await request('friends/' + second.id, first.cookie, 'POST', {})).value.created, false);
   assert.equal((await request('friends/' + second.id, first.cookie, 'PATCH')).response.status, 404);
   assert.equal((await request('friends/' + first.id, second.cookie, 'PATCH')).response.status, 200);
+  assert.equal((await request('friends/' + second.id + '?action=cancel', first.cookie, 'DELETE')).response.status, 404);
   assert.equal((await request('friends', first.cookie)).value[0].accepted, true);
+  assert.equal((await request('friends', first.cookie)).value[0].conversationId, room.id);
+  assert.equal((await request('friends', second.cookie)).value[0].avatarUrl, '/api/people/' + first.id + '/avatar');
   assert.ok((await request('notifications', second.cookie)).value.some(notice => notice.text.includes('friend request')));
   const deleted = await request('conversations/' + room.id + '/messages/' + message.id, first.cookie, 'DELETE');
   assert.equal(deleted.response.status, 200);
@@ -248,5 +270,6 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   await send(a, 'block', { roomId: room.id });
   assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).response.status, 403);
   assert.equal((await request('friends', second.cookie)).value.length, 0);
+  assert.deepEqual((await request('conversations', second.cookie)).value, []);
   assert.equal((await request('blocks/' + second.id, first.cookie, 'DELETE')).response.status, 200);
 });

@@ -13,6 +13,7 @@ export class WorkspaceState {
   readonly sounds = inject(Sounds);
   readonly current = signal<Room | null>(null);
   readonly rooms = signal<Room[]>([]);
+  readonly loadingRooms = signal(false);
   readonly messages = signal<Message[]>([]);
   readonly profile = signal<Profile | null>(null);
   readonly waiting = signal(false);
@@ -24,7 +25,9 @@ export class WorkspaceState {
   readonly error = signal('');
   readonly notice = signal('');
   readonly accountChanged = signal(0);
+  readonly friendsChanged = signal(0);
   private historyVersion = 0;
+  private roomsVersion = 0;
   private discoveryVersion = 0;
 
   async enter(session: Session) {
@@ -58,7 +61,9 @@ export class WorkspaceState {
     });
     socket.on('message-deleted', ({ roomId, messageId }: { roomId: string; messageId: string }) => {
       if (this.current()?.id === roomId) this.messages.update(rows => rows.filter(row => row.id !== messageId));
+      if (session.kind === 'member') void this.run(() => this.refreshRooms());
     });
+    socket.on('friendship-changed', () => this.friendsChanged.update(value => value + 1));
     socket.on('notification', (notice: Notice) => {
       this.notice.set(notice.text);
       this.accountChanged.update(value => value + 1);
@@ -71,6 +76,7 @@ export class WorkspaceState {
       if (session.kind === 'member') {
         void this.run(() => this.refreshRooms());
         this.accountChanged.update(value => value + 1);
+        this.friendsChanged.update(value => value + 1);
       }
     });
     socket.on('disconnect', () => {
@@ -81,7 +87,10 @@ export class WorkspaceState {
     socket.on('connect', () => {
       const room = this.current();
       if (room && !room.guest) void this.run(() => this.openRoom(room));
-      if (session.kind === 'member') void this.run(() => this.refreshRooms());
+      if (session.kind === 'member') {
+        this.friendsChanged.update(value => value + 1);
+        void this.run(() => this.refreshRooms());
+      }
     });
     socket.connect();
   }
@@ -93,7 +102,15 @@ export class WorkspaceState {
   }
 
   async refreshRooms() {
-    if (this.api.session()?.kind === 'member') this.rooms.set(await this.api.request<Room[]>('conversations'));
+    if (this.api.session()?.kind !== 'member') return;
+    const version = ++this.roomsVersion;
+    this.loadingRooms.set(true);
+    try {
+      const rooms = await this.api.request<Room[]>('conversations');
+      if (version === this.roomsVersion) this.rooms.set(rooms);
+    } finally {
+      if (version === this.roomsVersion) this.loadingRooms.set(false);
+    }
   }
 
   async discover(options: Discovery) {
@@ -191,7 +208,7 @@ export class WorkspaceState {
 
   async clear(room: Room) {
     await this.api.request('conversations/' + room.id + '/history', 'DELETE');
-    if (this.current()?.id === room.id) await this.openRoom(room);
+    await Promise.all([this.refreshRooms(), this.current()?.id === room.id ? this.openRoom(room) : undefined]);
   }
 
   async leave(room: Room) {

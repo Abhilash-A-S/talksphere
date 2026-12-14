@@ -1,0 +1,28 @@
+:host { display: block; min-width: 0; min-height: 0; overflow: auto; background: #20192c; }
+section { padding: 1.2rem .85rem; }
+h1 { font-size: 1.3rem; margin: 0 0 1.05rem .42rem; }
+ul { padding: 0; margin: 0; list-style: none; }
+li + li { border-top: 1px solid #3c3248; }
+.conversation {
+  width: 100%; min-height: 4.25rem; display: grid; grid-template-columns: 2.65rem minmax(0, 1fr) auto;
+  grid-template-rows: auto auto; align-items: center; column-gap: .6rem;
+  text-align: start; background: transparent; border: 1px solid transparent; border-radius: .68rem;
+  padding: .52rem .55rem; color: #faf6ff;
+}
+.conversation:hover { background: #2e243b; }
+.conversation[aria-current=true] { background: #392d49; border-color: #6d547d; }
+.conversation:focus-visible { outline: 2px solid #d9adff; outline-offset: -2px; }
+.portrait {
+  grid-row: 1 / 3; width: 2.65rem; height: 2.65rem; display: grid; place-items: center;
+  border-radius: 50%; overflow: hidden; background: #c398f5; color: #20132e; font-weight: 750;
+}
+.portrait img { width: 100%; height: 100%; object-fit: cover; }
+.details { display: contents; }
+.details strong { grid-column: 2; align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippet {
+  grid-column: 2 / -1; grid-row: 2; align-self: start; font-size: .84rem; color: #dfd2eb;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+time { grid-column: 3; grid-row: 1; align-self: end; color: #d8cbe4; font-size: .72rem; white-space: nowrap; }
+p { margin: .6rem .42rem; color: #d3c7df; }
+.discover { margin: .4rem; color: #20132e; background: #c398f5; border-color: transparent; }
