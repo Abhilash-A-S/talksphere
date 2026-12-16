@@ -12,3 +12,5 @@ h1, h2, h3 { margin-top: 0; }
 [role=alert] { color: var(--app-alert, #a42232); }
 
 .workspace-page :focus-visible { outline: 2px solid var(--discover-accent); outline-offset: 3px; }
+
+body:has(.guest-setup[open]) { overflow: hidden; }

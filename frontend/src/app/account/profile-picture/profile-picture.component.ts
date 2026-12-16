@@ -1,5 +1,6 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, input, output, signal,
+  ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import { AvatarOptionsComponent } from '../../shared/avatar-options/avatar-options.component';
 import type { PresetAvatar } from '../../shared/avatar-options/avatar-catalog';
@@ -8,7 +9,7 @@ import { acceptedPhotos, type PictureChoice, ProfilePictureService } from './pro
 
 @Component({
   selector: 'app-profile-picture',
-  imports: [AvatarOptionsComponent],
+  imports: [AvatarOptionsComponent, NgTemplateOutlet],
   templateUrl: './profile-picture.component.html',
   styleUrl: './profile-picture.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -17,6 +18,8 @@ export class ProfilePictureComponent implements OnInit, OnDestroy {
   private readonly service = inject(ProfilePictureService);
   readonly profile = input.required<Profile>();
   readonly onboarding = input(false);
+  readonly editing = signal(false);
+  private readonly photoDialog = viewChild<ElementRef<HTMLDialogElement>>('photoDialog');
   readonly saved = output<Profile>();
   readonly accepted = acceptedPhotos.join(',');
   readonly choices = signal<PresetAvatar[]>([]);
@@ -27,14 +30,35 @@ export class ProfilePictureComponent implements OnInit, OnDestroy {
   readonly error = signal('');
   private readonly photoUrl = signal('');
   private readonly revision = signal(0);
+  readonly initials = computed(() => this.profile().name.trim().split(/\s+/).slice(0, 2)
+    .map(part => Array.from(part)[0]?.toUpperCase()).join(''));
   readonly preview = computed(() => {
     const choice = this.choice();
     if (choice) return 'preset' in choice ? choice.preset.url : this.photoUrl();
     return this.profile().hasAvatar ? this.profile().avatarUrl + '?v=' + this.revision() : '';
   });
 
-  ngOnInit() { void this.loadAvatars(); }
+  ngOnInit() { if (this.onboarding()) void this.loadAvatars(); }
   ngOnDestroy() { this.releasePreview(); }
+
+  edit() {
+    this.editing.set(true);
+    this.photoDialog()?.nativeElement.showModal();
+    if (!this.choices().length) void this.loadAvatars();
+  }
+
+  cancelDialog(event: Event) {
+    event.preventDefault();
+    if (!this.busy()) this.cancel();
+  }
+
+  cancel() {
+    this.photoDialog()?.nativeElement.close();
+    this.editing.set(false);
+    this.choice.set(null);
+    this.error.set('');
+    this.releasePreview();
+  }
 
   async loadAvatars() {
     this.loading.set(true);
@@ -80,8 +104,7 @@ export class ProfilePictureComponent implements OnInit, OnDestroy {
       const profile = await this.service.save(choice);
       this.revision.update(value => value + 1);
       this.saved.emit(profile);
-      this.choice.set(null);
-      this.releasePreview();
+      this.cancel();
     } catch (error) {
       this.error.set((error as Error).message);
     } finally {

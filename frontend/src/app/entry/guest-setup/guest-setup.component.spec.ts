@@ -9,8 +9,8 @@ describe('GuestSetupComponent', () => {
   it('requires the nickname and date, then displays age rejection without navigating', async () => {
     TestBed.configureTestingModule({ imports: [GuestSetupComponent], providers: [provideHttpClient()] });
     const avatars = [
-      { id: 'moon', label: 'Lavender moon', url: '/api/profile/avatars/moon' },
-      { id: 'wave', label: 'Blue wave', url: '/api/profile/avatars/wave' },
+      { id: 'moon', label: 'Arjun', group: 'male' as const, url: '/api/profile/avatars/moon' },
+      { id: 'wave', label: 'Rohan', group: 'male' as const, url: '/api/profile/avatars/wave' },
     ];
     vi.spyOn(TestBed.inject(AvatarCatalog), 'options').mockResolvedValue(avatars);
     const fixture = TestBed.createComponent(GuestSetupComponent);
@@ -33,7 +33,7 @@ describe('GuestSetupComponent', () => {
     };
     await fixture.componentInstance.loadAvatars();
     fixture.detectChanges();
-    form.querySelector<HTMLInputElement>('[aria-label="Blue wave"]')!.click();
+    form.querySelector<HTMLInputElement>('[aria-label="Rohan"]')!.click();
     fill('nickname', 'Alex');
     fill('dateOfBirth', '2026-01-01');
     submit();

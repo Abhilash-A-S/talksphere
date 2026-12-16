@@ -1,36 +1,80 @@
 @if (section() === 'all' || section() === 'profile') {
-  <section class="panel">
-    <h2>Profile</h2>
-    @if (state.profile(); as profile) {
-      <app-profile-picture [profile]="profile" (saved)="pictureSaved($event)" />
-    }
-    <form (ngSubmit)="save()">
-      <label>Display name <input name="name" [(ngModel)]="name" required minlength="2" maxlength="60"></label>
-      <label>Profile gender (optional)
-        <select name="gender" [(ngModel)]="gender">
-          <option [ngValue]="null">Prefer not to say</option>
-          @for (choice of genders; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
-        </select>
-      </label>
-      <label>Interests, separated by commas <input name="interests" [(ngModel)]="interests" maxlength="400"></label>
-      <button type="submit" [disabled]="saving()">Save profile</button>
-    </form>
-  </section>
+  @if (showBlocked()) {
+    <section class="account-page" aria-labelledby="blocked-heading">
+      <div class="page-header">
+        <button type="button" class="back" (click)="showBlocked.set(false)">‹ Back</button>
+        <h1 id="blocked-heading">Blocked contacts</h1>
+      </div>
+      <p class="muted">Blocked people can’t contact you.</p>
+      <ul class="account-list">
+        @for (block of blocks(); track block.peer) {
+          <li class="account-row">
+            <span class="account-avatar" aria-hidden="true">{{ initials(block.name) }}</span>
+            <strong>{{ block.name }}</strong>
+            <button class="primary" type="button" (click)="update('blocks/' + block.peer, 'DELETE')">Unblock</button>
+          </li>
+        } @empty { <li class="muted">No blocked contacts.</li> }
+      </ul>
+    </section>
+  } @else {
+    <section class="account-page" aria-labelledby="profile-heading">
+      <h1 id="profile-heading">Profile &amp; settings</h1>
+      <div class="profile-layout">
+        @if (state.profile(); as profile) {
+          <app-profile-picture [profile]="profile" (saved)="pictureSaved($event)" />
+        }
+        <form (ngSubmit)="save()">
+          <label>Display name <input name="name" [(ngModel)]="name" required minlength="2" maxlength="60"></label>
+          <label>Gender <span class="muted">(optional)</span>
+            <select name="gender" [(ngModel)]="gender">
+              <option [ngValue]="null">Prefer not to say</option>
+              @for (choice of genderOptions; track choice.id) { <option [ngValue]="choice.id">{{ choice.label }}</option> }
+            </select>
+          </label>
+          <label>Interests <input name="interests" [(ngModel)]="interests" maxlength="400" placeholder="Music, travel, movies"></label>
+          <button type="submit" class="primary" [disabled]="saving()">Save profile</button>
+          <button type="button" class="link" (click)="showBlocked.set(true)">Blocked contacts</button>
+        </form>
+      </div>
+    </section>
+  }
 }
 @if (section() === 'all' || section() === 'activity') {
-  <section class="panel">
-    <h2>Notifications</h2>
-    @if (notices().length) { <button type="button" (click)="update('notifications', 'PATCH')">Mark all as read</button> }
-    @for (notice of notices(); track notice.id) {
-      <p>{{ notice.text }} · {{ notice.createdAt | date:'short' }} @if (!notice.readAt) { <strong>Unread</strong> }</p>
-    } @empty { <p>No notifications yet.</p> }
+  <section class="account-page" aria-labelledby="notifications-heading">
+    <div class="page-header">
+      <h1 id="notifications-heading">Notifications</h1>
+      @if (unread().length) { <button class="primary" type="button" (click)="update('notifications', 'PATCH')">Mark all as read</button> }
+    </div>
+    @if (notices().length) {
+      @if (unread().length) {
+        <h2>Unread</h2>
+        <ng-container [ngTemplateOutlet]="activityRows" [ngTemplateOutletContext]="{ $implicit: unread() }" />
+      }
+      @if (read().length) {
+        <h2>Read</h2>
+        <ng-container [ngTemplateOutlet]="activityRows" [ngTemplateOutletContext]="{ $implicit: read() }" />
+      }
+    } @else { <p class="muted">No notifications yet.</p> }
   </section>
 }
-@if (section() === 'all' || section() === 'profile') {
-  <section class="panel">
-    <h2>Blocked contacts</h2>
-    @for (block of blocks(); track block.peer) {
-      <div class="row">{{ block.name }} <button type="button" (click)="update('blocks/' + block.peer, 'DELETE')">Unblock</button></div>
-    } @empty { <p>No blocked contacts.</p> }
-  </section>
-}
+
+<ng-template #activityRows let-rows>
+  <ul class="account-list">
+    @for (notice of rows; track notice.id) {
+      <li class="account-row">
+        <span class="account-avatar activity-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 18h14l-1.5-3v-4.5a5.5 5.5 0 0 0-11 0V15L5 18Zm5 2a2 2 0 0 0 4 0" />
+          </svg>
+        </span>
+        <div class="notice-text">
+          <span>{{ notice.text }}</span>
+          <time class="muted" [attr.datetime]="notice.createdAt">{{ notice.createdAt | date:'short' }}</time>
+        </div>
+        <span class="notice-status" [class.read]="notice.readAt" [attr.aria-label]="notice.readAt ? 'Read' : 'Unread'">
+          {{ notice.readAt ? '✓' : '●' }}
+        </span>
+      </li>
+    }
+  </ul>
+</ng-template>

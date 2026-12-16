@@ -195,8 +195,16 @@ export class WorkspaceState {
     } finally { if (version === this.historyVersion) this.loadingHistory.set(false); }
   }
 
-  async send(room: Room, text: string) {
-    const message = await this.live.send<Message>('message', { roomId: room.id, text });
+  async send(room: Room, text: string, image?: File | null) {
+    let message: Message;
+    if (image) {
+      const upload = new FormData();
+      upload.set('image', image);
+      upload.set('text', text);
+      message = await this.api.request<Message>('chat/' + room.id + '/images', 'POST', upload);
+    } else {
+      message = await this.live.send<Message>('message', { roomId: room.id, text });
+    }
     this.sounds.messageSent();
     if (this.current()?.id === room.id) this.merge([message]);
   }

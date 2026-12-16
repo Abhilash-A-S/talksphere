@@ -19,8 +19,15 @@ export class ChatComponent {
   readonly actor = input.required<string>();
   readonly member = input.required<boolean>();
   readonly sending = signal(false);
+  readonly attachment = signal<File | null>(null);
+  readonly attachmentError = signal('');
+  readonly emojiOpen = signal(false);
+  readonly emojis = ['😀', '😂', '😍', '😊', '😢', '😮', '😎', '😴', '❤️', '👍', '👋', '🎉', '🔥', '🙏', '🤔', '✨'];
   readonly sendingFriendRequest = signal(false);
-  readonly showReport = signal(false);
+  readonly safety = signal<'report' | 'submitted' | 'block' | 'clear' | null>(null);
+  readonly safetyError = signal('');
+  readonly moderating = signal(false);
+  private readonly safetyDialog = viewChild<ElementRef<HTMLDialogElement>>('safetyDialog');
   readonly menuOpen = signal(false);
   readonly mobileChat = signal(false);
   readonly newMessages = signal(false);
@@ -30,24 +37,30 @@ export class ChatComponent {
   private lastRenderedRoom = '';
   private lastRenderedMessage = '';
   private followingLatest = true;
-  readonly confirming = signal<'block' | 'clear' | null>(null);
   draft = '';
-  reason = 'harassment';
+  reason = '';
   details = '';
 
   constructor() {
     effect(() => {
       this.state.current()?.id;
       this.draft = '';
+      this.attachment.set(null);
+      this.attachmentError.set('');
+      this.emojiOpen.set(false);
       this.menuOpen.set(false);
       this.details = '';
-      this.showReport.set(false);
-      this.confirming.set(null);
+      this.safety.set(null);
     });
 
     effect(() => {
       const upgrade = this.state.media.upgrade();
       if (!this.state.media.call() || (upgrade && upgrade.from !== this.actor())) this.mobileChat.set(false);
+    });
+
+    afterRenderEffect(() => {
+      const dialog = this.safetyDialog()?.nativeElement;
+      if (dialog && !dialog.open) dialog.showModal();
     });
 
     afterRenderEffect(() => {
@@ -90,16 +103,23 @@ export class ChatComponent {
     this.optionsButton()?.nativeElement.focus();
   }
 
-  showReportForm() {
+  openSafety(action: 'report' | 'block' | 'clear') {
     this.closeOptions();
-    this.confirming.set(null);
-    this.showReport.set(true);
+    this.safetyError.set('');
+    this.reason = '';
+    this.details = '';
+    this.safety.set(action);
   }
 
-  showBlockConfirmation() {
-    this.closeOptions();
-    this.showReport.set(false);
-    this.confirming.set('block');
+  cancelSafety(event: Event) {
+    event.preventDefault();
+    if (!this.moderating()) this.closeSafety();
+  }
+
+  closeSafety() {
+    this.safetyDialog()?.nativeElement.close();
+    this.safety.set(null);
+    this.optionsButton()?.nativeElement.focus();
   }
 
   trackScroll() {
@@ -129,34 +149,71 @@ export class ChatComponent {
     }, { injector: this.injector });
   }
 
+  chooseAttachment(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.attachmentError.set('');
+    this.attachment.set(null);
+    if (!file.size || file.size >= 5_000_000) {
+      this.attachmentError.set('Choose an image smaller than 5 MB.');
+    } else if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      this.attachmentError.set('Choose a JPEG, PNG or WebP image.');
+    } else {
+      this.attachment.set(file);
+    }
+  }
+
+  addEmoji(emoji: string, input: HTMLInputElement) {
+    const start = input.selectionStart ?? this.draft.length;
+    const end = input.selectionEnd ?? start;
+    const next = this.draft.slice(0, start) + emoji + this.draft.slice(end);
+    if (next.length <= 2000) {
+      this.draft = next;
+      input.value = next;
+      input.setSelectionRange(start + emoji.length, start + emoji.length);
+    }
+    this.emojiOpen.set(false);
+    input.focus();
+  }
+
   async send() {
     const room = this.state.current();
     const text = this.draft.trim();
-    if (!room || !text || this.sending()) return;
+    const image = this.attachment();
+    if (!room || (!text && !image) || this.sending()) return;
     this.sending.set(true);
     await this.state.run(async () => {
-      await this.state.send(room, text);
-      if (this.state.current()?.id === room.id && this.draft.trim() === text) this.draft = '';
+      if (image) await this.state.send(room, text, image);
+      else await this.state.send(room, text);
+      if (this.state.current()?.id !== room.id) return;
+      if (this.draft.trim() === text) this.draft = '';
+      if (this.attachment() === image) this.attachment.set(null);
     });
     this.sending.set(false);
   }
 
   async moderate(action: 'block' | 'report') {
     const room = this.state.current();
-    if (!room) return;
-    await this.state.run(async () => {
+    if (!room || this.moderating()) return;
+    this.moderating.set(true);
+    this.safetyError.set('');
+    try {
       await this.state.live.send(action, { roomId: room.id, ...(action === 'report'
         ? { reason: this.reason, details: this.details } : {}) });
-      this.showReport.set(false);
-      this.confirming.set(null);
-      this.details = '';
-      this.state.notice.set(action === 'report' ? 'Report submitted for review.' : 'Contact blocked.');
-    });
+      if (action === 'report' && this.state.current()?.id === room.id) this.safety.set('submitted');
+      if (action === 'block') this.state.notice.set('Contact blocked.');
+    } catch (error) {
+      this.safetyError.set((error as Error).message);
+    } finally {
+      this.moderating.set(false);
+    }
   }
 
   async friend() {
     const room = this.state.current();
-    if (!room || !this.member() || this.sendingFriendRequest()) return;
+    if (!room || room.guest || !this.member() || this.sendingFriendRequest()) return;
     this.sendingFriendRequest.set(true);
     void this.state.sounds.unlock();
     await this.state.run(async () => {

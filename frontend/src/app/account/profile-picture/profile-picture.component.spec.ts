@@ -7,7 +7,7 @@ import { ProfilePictureService } from './profile-picture.service';
 it('requires a picture choice, previews an avatar, and emits only after a successful save', async () => {
   TestBed.configureTestingModule({ imports: [ProfilePictureComponent], providers: [provideHttpClient()] });
   const service = TestBed.inject(ProfilePictureService);
-  const option = { id: 'moon', label: 'Lavender moon', url: '/api/profile/avatars/moon' };
+  const option = { id: 'moon', label: 'Arjun', group: 'male' as const, url: '/api/profile/avatars/moon' };
   const profile = { id: 'me', name: 'Taylor', gender: null, interests: [], avatarUrl: '/api/people/me/avatar', hasAvatar: false };
   vi.spyOn(service, 'options').mockResolvedValue([option]);
   const save = vi.spyOn(service, 'save').mockResolvedValue({ ...profile, hasAvatar: true });

@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { Identity, IdentityModule, type Session } from '../identity/identity';
 import { Store } from '../store';
 import { gender, id, interests, parse } from '../validation';
-import { avatarOptions, presetAvatar } from '../avatar';
+import { avatarOptions, displayAvatar, presetAvatar } from '../avatar';
 
 export function pair(a: string, b: string) {
   return a < b ? { firstId: a, secondId: b } : { firstId: b, secondId: a };
@@ -49,10 +49,19 @@ export class Social {
     this.events.emit('notification', notice);
   }
 
-  async block(session: Session, target: string) {
+  async temporaryBlocked(a: string, b: string) {
+    const redis = this.store.redis;
+    const [first, second] = await Promise.all([
+      redis.sismember('ts:guest-block:' + a, b),
+      redis.sismember('ts:guest-block:' + b, a),
+    ]);
+    return !!(first || second);
+  }
+
+  async block(session: Session, target: string, temporary = session.kind === 'guest') {
     const actor = session.actor;
     if (actor === target) throw new ForbiddenException();
-    if (session.kind === 'guest') {
+    if (temporary) {
       await this.store.redis.sadd('ts:guest-block:' + actor, target);
       await this.store.redis.expire('ts:guest-block:' + actor, 8 * 3600);
     } else {
@@ -139,7 +148,7 @@ class SocialController {
     }
     const person = await this.db.account.findUnique({ where: { id: target }, select: { avatar: true } });
     if (!person?.avatar) return res.status(204).end();
-    res.set('Cache-Control', 'private, no-store').type('image/webp').send(Buffer.from(person.avatar));
+    res.set('Cache-Control', 'private, no-store').type('image/webp').send(await displayAvatar(person.avatar));
   }
 
   @Get('conversations')
@@ -171,7 +180,7 @@ class SocialController {
     `;
     return rows.map(({ id, peer, name, hasAvatar, updatedAt, text, senderId, createdAt }) => ({
       id, peer, name, updatedAt, avatarUrl: hasAvatar ? '/api/people/' + peer + '/avatar' : undefined,
-      lastMessage: text !== null && senderId && createdAt ? { text, senderId, createdAt } : null,
+      lastMessage: text !== null && senderId && createdAt ? { text: text || 'Photo', senderId, createdAt } : null,
     }));
   }
 
@@ -190,8 +199,9 @@ class SocialController {
         ...(anchor ? { OR: [{ createdAt: { lt: anchor.createdAt } }, { createdAt: anchor.createdAt, id: { lt: anchor.id } }] } : {}),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50,
-      select: { id: true, roomId: true, senderId: true, text: true, createdAt: true },
-    })).reverse();
+      select: { id: true, roomId: true, senderId: true, text: true, createdAt: true, image: { select: { messageId: true } } },
+    })).reverse().map(({ image, ...message }) => image
+      ? { ...message, imageUrl: '/api/chat/' + roomId + '/images/' + message.id } : message);
   }
 
   @Delete('conversations/:room/messages/:message')

@@ -35,7 +35,13 @@ model Message {
   text       String
   createdAt  DateTime @default(now())
   room       Conversation @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  image      MessageImage?
   @@index([roomId, createdAt, id])
+}
+model MessageImage {
+  messageId String @id
+  data      Bytes
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
 }
 model Friendship {
   firstId     String

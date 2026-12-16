@@ -1,5 +1,11 @@
+@if (options().length) {
+  <div class="avatar-groups" role="group" aria-label="Avatar groups">
+    <button type="button" [attr.aria-pressed]="visibleGroup() === 'male'" (click)="activeGroup.set('male')">Male avatars</button>
+    <button type="button" [attr.aria-pressed]="visibleGroup() === 'female'" (click)="activeGroup.set('female')">Female avatars</button>
+  </div>
+}
 <div class="presets" [class.compact]="compact()">
-  @for (preset of options(); track preset.id) {
+  @for (preset of visibleOptions(); track preset.id) {
     <label class="preset" [class.selected]="selected() === preset.id">
       <input type="radio" [name]="group()" [checked]="selected() === preset.id" (change)="picked.emit(preset)"
         [attr.aria-label]="preset.label">

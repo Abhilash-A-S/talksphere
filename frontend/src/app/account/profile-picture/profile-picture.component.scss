@@ -20,3 +20,31 @@ legend { padding: 0 0 .6rem; font-weight: 700; }
 .upload-button:focus-within { outline: 2px solid #e1bdff; outline-offset: 2px; }
 .save { background: #c09af5; color: #21132f; border-color: transparent; min-height: 2.75rem; }
 .error { color: #ffb0c1; margin: 0; }
+
+.profile-view { justify-items: center; text-align: center; gap: .8rem; }
+.profile-view fieldset, .profile-view .upload { width: 100%; }
+.profile-view .preview { width: 6rem; height: 6rem; flex-basis: 6rem; background: #bb93ee; color: #21132f; }
+.change-photo {
+  border-color: #aa86ce; background: transparent; min-height: 2.65rem;
+  border-radius: .55rem; color: #faf7ff;
+}
+@media (min-width: 681px) {
+  .profile-view app-avatar-options { display: block; }
+}
+
+.photo-dialog {
+  width: min(36rem, calc(100vw - 1.4rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.15rem;
+  color: #faf7ff;
+  background: #21192e;
+  border: 1px solid #8469a2;
+  border-radius: .85rem;
+}
+.photo-dialog::backdrop { background: #100c1bbf; }
+.photo-dialog > * + * { margin-top: .8rem; }
+.photo-dialog h2 { margin: 0; }
+.photo-dialog .editor-preview { width: 4.5rem; height: 4.5rem; }
+.photo-dialog .save { margin-right: .6rem; }

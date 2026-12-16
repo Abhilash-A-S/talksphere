@@ -8,7 +8,8 @@
   color-scheme: dark;
   position: fixed;
   inset: 0;
-  width: min(26rem, calc(100% - 2rem));
+  width: min(35rem, calc(100% - 2rem));
+  overscroll-behavior: contain;
   max-width: none;
   max-height: calc(100dvh - 2rem);
   overflow: auto;

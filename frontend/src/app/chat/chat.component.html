@@ -38,24 +38,13 @@
           </button>
           @if (menuOpen()) {
             <div class="options-popover" id="guest-chat-options">
-              <button type="button" (click)="showReportForm()">Report</button>
-              <button type="button" (click)="showBlockConfirmation()">Block</button>
+              <button type="button" (click)="openSafety('report')">Report</button>
+              <button type="button" (click)="openSafety('block')">Block</button>
               <button type="button" (click)="state.sounds.toggle(); closeOptions()">{{ state.sounds.muted() ? 'Unmute sounds' : 'Mute sounds' }}</button>
             </div>
           }
         </div>
       </header>
-
-      @if (confirming() === 'block') {
-        <div class="guest-safety">
-          <p>Block {{ activeRoom.name }}?</p>
-          <button type="button" (click)="moderate('block')">Confirm block</button>
-          <button type="button" (click)="confirming.set(null)">Cancel</button>
-        </div>
-      }
-      @if (showReport()) {
-        <div class="guest-safety guest-report"><ng-container [ngTemplateOutlet]="reportForm" /></div>
-      }
 
       <div class="guest-thread">
         <div #timeline class="guest-timeline" role="log" aria-label="Conversation messages" (scroll)="trackScroll()">
@@ -63,7 +52,8 @@
             @for (message of state.messages(); track message.id) {
               <li [class.mine]="message.senderId === actor()">
                 <span class="visually-hidden">{{ message.senderId === actor() ? 'You' : activeRoom.name }}:</span>
-                <p class="bubble">{{ message.text }}</p>
+                @if (message.imageUrl; as image) { <img class="chat-image" [src]="image" alt="Image attachment" loading="lazy"> }
+                @if (message.text) { <p class="bubble">{{ message.text }}</p> }
                 <time [attr.datetime]="message.createdAt">{{ message.createdAt | date:'shortTime' }}</time>
               </li>
             } @empty {
@@ -76,12 +66,7 @@
         }
       </div>
 
-      <form class="guest-composer" (ngSubmit)="send()">
-        <label class="visually-hidden" for="guest-message">Message</label>
-        <input id="guest-message" name="message" [(ngModel)]="draft" maxlength="2000" required autocomplete="off"
-          placeholder="Type a message…">
-        <button class="accent" type="submit" [disabled]="!state.live.connected() || sending() || !draft.trim()">Send</button>
-      </form>
+      <ng-container [ngTemplateOutlet]="composer" />
     </section>
   } @else {
     <ng-container [ngTemplateOutlet]="memberConversation" />
@@ -130,24 +115,13 @@
         @if (menuOpen()) {
           <div class="options-popover member-options" id="member-chat-options">
             <button type="button" (click)="closeOptions(); friend()" [disabled]="sendingFriendRequest()">Send friend request</button>
-            <button type="button" (click)="closeOptions(); showReport.set(false); confirming.set('clear')">Clear my history</button>
-            <button type="button" (click)="showReportForm()">Report</button>
-            <button type="button" (click)="showBlockConfirmation()">Block</button>
+            <button type="button" (click)="openSafety('clear')">Clear my history</button>
+            <button type="button" (click)="openSafety('report')">Report</button>
+            <button type="button" (click)="openSafety('block')">Block</button>
           </div>
         }
       </div>
     </header>
-    @if (confirming(); as action) {
-      <div class="guest-safety">
-        <p>{{ action === 'block' ? 'Block this contact?' : 'Clear your view of this conversation?' }}</p>
-        @if (action === 'block') { <button type="button" (click)="moderate('block')">Confirm block</button> }
-        @else { <button type="button" (click)="confirming.set(null); state.run(state.clear.bind(state, room))">Confirm clear</button> }
-        <button type="button" (click)="confirming.set(null)">Cancel</button>
-      </div>
-    }
-    @if (showReport()) {
-      <div class="guest-safety"><ng-container [ngTemplateOutlet]="reportForm" /></div>
-    }
     <div class="guest-thread">
       <div #timeline class="guest-timeline" role="log" aria-label="Conversation messages" (scroll)="trackScroll()">
         @if (state.more()) {
@@ -156,10 +130,9 @@
         <ol class="guest-messages">
           @for (message of state.messages(); track message.id) {
             <li [class.mine]="message.senderId === actor()">
-              <p class="bubble">
-                <span class="visually-hidden">{{ message.senderId === actor() ? 'You' : room.name }}:</span>
-                {{ message.text }}
-              </p>
+              <span class="visually-hidden">{{ message.senderId === actor() ? 'You' : room.name }}:</span>
+              @if (message.imageUrl; as image) { <img class="chat-image" [src]="image" alt="Image attachment" loading="lazy"> }
+              @if (message.text) { <p class="bubble">{{ message.text }}</p> }
               <div class="message-meta">
                 <time [attr.datetime]="message.createdAt">{{ message.createdAt | date:'shortTime' }}</time>
                 @if (message.senderId === actor()) {
@@ -177,25 +150,97 @@
         <button type="button" class="latest accent" (click)="scrollToLatest()">New messages</button>
       }
     </div>
-    <form class="guest-composer" (ngSubmit)="send()">
-      <label class="visually-hidden" for="member-message">Message</label>
-      <input id="member-message" name="message" [(ngModel)]="draft" maxlength="2000" required autocomplete="off" placeholder="Type a message…">
-      <button type="submit" class="accent" [disabled]="!state.live.connected() || sending() || !draft.trim()">Send</button>
-    </form>
+    <ng-container [ngTemplateOutlet]="composer" />
   }
 </section>
 </ng-template>
 
-<ng-template #reportForm>
-      <form class="controls" (ngSubmit)="moderate('report')">
-        <label>Reason
-          <select name="reason" [(ngModel)]="reason">
-            <option value="harassment">Harassment</option><option value="sexual_content">Sexual content</option>
-            <option value="spam">Spam</option><option value="underage">Suspected underage user</option><option value="other">Other</option>
-          </select>
-        </label>
-        <label>Details (optional) <textarea name="details" [(ngModel)]="details" maxlength="1000"></textarea></label>
-        <button type="submit">Submit report</button>
-        <button type="button" (click)="showReport.set(false)">Cancel</button>
-      </form>
+@if (state.current(); as room) {
+  @if (safety(); as action) {
+    <dialog #safetyDialog class="safety-dialog" aria-labelledby="safety-title" (cancel)="cancelSafety($event)">
+      @switch (action) {
+        @case ('report') {
+          <header>
+            <h2 id="safety-title">Report {{ room.name }}</h2>
+            <button type="button" class="close-safety" aria-label="Close report" [disabled]="moderating()" (click)="closeSafety()">×</button>
+          </header>
+          <form #report="ngForm" (ngSubmit)="moderate('report')">
+            <label>Reason
+              <select name="reason" [(ngModel)]="reason" required>
+                <option value="" disabled>Select a reason</option>
+                <option value="harassment">Harassment</option>
+                <option value="sexual_content">Sexual content</option>
+                <option value="spam">Spam</option>
+                <option value="underage">Suspected underage user</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>Details (optional)
+              <textarea name="details" [(ngModel)]="details" maxlength="1000" rows="3" placeholder="Share any relevant details…"></textarea>
+            </label>
+            @if (safetyError()) { <p role="alert">{{ safetyError() }}</p> }
+            <div class="safety-actions">
+              <button type="button" class="outline" [disabled]="moderating()" (click)="closeSafety()">Cancel</button>
+              <button type="submit" class="accent" [disabled]="!report.valid || moderating()">Submit report</button>
+            </div>
+          </form>
+        }
+        @case ('submitted') {
+          <div class="report-success">
+            <span class="success-mark" aria-hidden="true">✓</span>
+            <h2 id="safety-title">Report submitted</h2>
+            <p>The moderation team can review your report.</p>
+            <button type="button" class="accent" (click)="closeSafety()">Return to chat</button>
+          </div>
+        }
+        @default {
+          <header>
+            <h2 id="safety-title">{{ action === 'block' ? 'Block ' + room.name + '?' : 'Clear your chat history?' }}</h2>
+            <button type="button" class="close-safety" aria-label="Close confirmation" [disabled]="moderating()" (click)="closeSafety()">×</button>
+          </header>
+          <p>{{ action === 'block' ? 'This ends the conversation and prevents future contact.' : 'This clears messages from your view.' }}</p>
+          @if (safetyError()) { <p role="alert">{{ safetyError() }}</p> }
+          <div class="safety-actions">
+            <button type="button" class="outline" [disabled]="moderating()" (click)="closeSafety()">Cancel</button>
+            @if (action === 'block') {
+              <button type="button" class="danger" [disabled]="moderating()" (click)="moderate('block')">Confirm block</button>
+            } @else {
+              <button type="button" class="accent" (click)="closeSafety(); state.run(state.clear.bind(state, room))">Confirm clear</button>
+            }
+          </div>
+        }
+      }
+    </dialog>
+  }
+}
+
+<ng-template #composer>
+  <form class="guest-composer" (ngSubmit)="send()">
+    @if (attachmentError()) { <p class="composer-feedback" role="alert">{{ attachmentError() }}</p> }
+    @if (attachment(); as file) {
+      <div class="attachment-preview">
+        <span>{{ file.name }}</span>
+        <button type="button" (click)="attachment.set(null)" [disabled]="sending()">Remove image</button>
+      </div>
+    }
+    <div class="composer-tools">
+      <button type="button" aria-label="Choose emoji" title="Choose emoji" [attr.aria-expanded]="emojiOpen()"
+        (click)="emojiOpen.update(open => !open)">☺</button>
+      <button type="button" aria-label="Attach image" title="Attach image (under 5 MB)" [disabled]="sending()"
+        (click)="picker.click()">＋</button>
+      <input #picker hidden type="file" accept="image/jpeg,image/png,image/webp" (change)="chooseAttachment($event)">
+      @if (emojiOpen()) {
+        <div class="emoji-picker" role="group" aria-label="Emojis">
+          @for (emoji of emojis; track emoji) {
+            <button type="button" (click)="addEmoji(emoji, messageInput)">{{ emoji }}</button>
+          }
+        </div>
+      }
+    </div>
+    <label class="visually-hidden" for="chat-message">Message</label>
+    <input #messageInput id="chat-message" name="message" [(ngModel)]="draft" maxlength="2000" autocomplete="off"
+      placeholder="Type a message…">
+    <button type="submit" class="accent"
+      [disabled]="!state.live.connected() || sending() || (!draft.trim() && !attachment())">Send</button>
+  </form>
 </ng-template>
