@@ -48,6 +48,15 @@ async function request(path, cookie, method = 'GET', body, allowedOrigin = origi
   return { response, value, cookie: response.headers.get('set-cookie')?.split(';')[0] };
 }
 
+async function upload(room, cookie, data, text = '') {
+  const body = new FormData();
+  body.set('image', new Blob([data], { type: 'image/png' }), 'test.png');
+  body.set('text', text);
+  return fetch(server + '/api/chat/' + room + '/images', {
+    method: 'POST', headers: { origin, 'x-talksphere': '1', cookie }, body,
+  });
+}
+
 function event(socket, name) { return once(socket, name, { signal: AbortSignal.timeout(5000) }).then(([data]) => data); }
 
 async function connect(cookie) {
@@ -88,8 +97,9 @@ async function offerMatch(a, b, preference = null, channel = 'text') {
   return offer;
 }
 
-async function match(a, b, names, preference = null, channel = 'text') {
+async function match(a, b, names, preference = null, channel = 'text', beforeAccept) {
   const offer = await offerMatch(a, b, preference, channel);
+  await beforeAccept?.();
   const first = event(a, 'match');
   const second = event(b, 'match');
   let matched = false;
@@ -119,7 +129,7 @@ test('guests match, chat and consent to audio without saving a conversation', as
   assert.equal(underage.cookie, undefined);
   assert.equal((await request('auth/guest', '', 'POST', guest, 'https://invalid.example')).response.status, 403);
   const first = await request('auth/guest', '', 'POST', guest);
-  const second = await request('auth/guest', '', 'POST', { ...guest, nickname: 'Mira', gender: 'female', avatar: 'wave' });
+  const second = await request('auth/guest', '', 'POST', { ...guest, nickname: 'Mira', gender: 'female', avatar: 'female-sad' });
   assert.equal((await request('auth/guest', '', 'POST', { ...guest, avatar: 'unknown' })).response.status, 400);
   assert.equal(first.response.status, 201);
   assert.equal(second.response.status, 201);
@@ -145,7 +155,7 @@ test('guests match, chat and consent to audio without saving a conversation', as
   await send(a, 'match-respond', { matchId: offer.id, accept: true }, false);
   const room = await match(a, b, ['Alex', 'Mira'], 'female');
   assert.equal(room.guest, true);
-  assert.equal(room.avatarUrl, '/api/profile/avatars/wave');
+  assert.equal(room.avatarUrl, '/api/profile/avatars/female-sad');
   const delivery = event(b, 'message');
   const msg = await send(a, 'message', { roomId: room.id, text: 'guest message' });
   assert.equal((await delivery).id, msg.id);
@@ -196,8 +206,13 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal(avatar.response.status, 200, JSON.stringify(avatar.value));
   assert.equal(avatar.value.hasAvatar, true);
   const catalog = await request('profile/avatars', second.cookie);
-  assert.equal(catalog.value.length, 4);
-  assert.equal((await request('profile/avatars', '')).response.status, 200);
+  const publicCatalog = await request('profile/avatars', '');
+  assert.equal(publicCatalog.response.status, 200);
+  assert.deepEqual(publicCatalog.value, catalog.value);
+  for (const group of ['male', 'female']) {
+    assert.equal(catalog.value.filter(option => option.group === group).length, 10);
+  }
+  assert.equal(new Set(catalog.value.map(option => option.id)).size, 20);
   assert.equal((await request('profile/avatar', second.cookie, 'PUT', { preset: 'invalid' })).response.status, 400);
   assert.equal((await request('profile', second.cookie)).value.hasAvatar, false);
   const preset = catalog.value[0];
@@ -212,6 +227,19 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal(room.guest, false);
   assert.equal((await request('people/' + first.id + '/avatar', second.cookie)).response.headers.get('content-type'), 'image/webp');
   assert.equal((await request('people/' + first.id + '/avatar', outsider.cookie)).response.status, 404);
+  assert.ok([400, 413].includes((await upload(room.id, first.cookie, Buffer.alloc(5_000_000))).status));
+  assert.equal((await upload(room.id, first.cookie, Buffer.from('invalid image'))).status, 400);
+  const attachmentEvent = event(b, 'message');
+  const uploaded = await upload(room.id, first.cookie, validPng, 'Photo test');
+  assert.equal(uploaded.status, 201);
+  const imageMessage = await uploaded.json();
+  assert.equal((await attachmentEvent).imageUrl, imageMessage.imageUrl);
+  const imagePath = imageMessage.imageUrl.slice(5);
+  assert.equal((await request(imagePath, second.cookie)).response.headers.get('content-type'), 'image/webp');
+  assert.equal((await request(imagePath, outsider.cookie)).response.status, 404);
+  assert.equal((await request('conversations/' + room.id + '/messages', second.cookie)).value[0].imageUrl, imageMessage.imageUrl);
+  assert.equal((await request('conversations/' + room.id + '/messages/' + imageMessage.id, first.cookie, 'DELETE')).response.status, 200);
+  assert.equal((await request(imagePath, second.cookie)).response.status, 404);
   const incoming = event(b, 'call-incoming');
   const { id: callId } = await send(a, 'call-request', { roomId: room.id, kind: 'audio' });
   await incoming;
@@ -272,4 +300,55 @@ test('members can save profiles and chat, accept friendship, delete, report, and
   assert.equal((await request('friends', second.cookie)).value.length, 0);
   assert.deepEqual((await request('conversations', second.cookie)).value, []);
   assert.equal((await request('blocks/' + second.id, first.cookie, 'DELETE')).response.status, 200);
+});
+
+test('members and guests share discovery without creating saved conversations', async () => {
+  const member = await seedMember('Member');
+  assert.equal((await request('profile/avatar', member.cookie, 'PUT', { preset: 'moon' })).response.status, 200);
+  const guest = await request('auth/guest', '', 'POST', {
+    nickname: 'Guest', dateOfBirth: '1998-05-12', avatar: 'wave',
+  });
+  assert.equal(guest.response.status, 201);
+  guestIds.push(guest.value.actor);
+  sessionKeys.push('ts:session:' + createHash('sha256').update(guest.cookie.split('=')[1]).digest('hex'));
+  const a = await connect(member.cookie);
+  const b = await connect(guest.cookie);
+  const guestOffer = event(b, 'match-offered');
+  const pendingMatch = match(a, b, ['Member', 'Guest'], null, 'text', async () => {
+    const offer = await guestOffer;
+    const path = offer.avatarUrl.slice(5);
+    assert.equal((await request(path, guest.cookie)).response.headers.get('content-type'), 'image/webp');
+    assert.notEqual((await request(path, '')).response.status, 200);
+  });
+  const room = await pendingMatch;
+  assert.equal(room.guest, true);
+  assert.equal(room.avatarUrl, '/api/profile/avatars/wave?v=2');
+  assert.equal((await request('chat/' + room.id + '/avatar', guest.cookie)).response.headers.get('content-type'), 'image/webp');
+  const png = await require('sharp')({ create: { width: 5, height: 5, channels: 3, background: '#567bc3' } }).png().toBuffer();
+  const temporary = await upload(room.id, guest.cookie, png);
+  assert.equal(temporary.status, 201);
+  const temporaryPath = (await temporary.json()).imageUrl.slice(5);
+  assert.equal((await request(temporaryPath, member.cookie)).response.status, 200);
+  await send(a, 'message', { roomId: room.id, text: 'Member text' });
+  await send(b, 'message', { roomId: room.id, text: 'Guest text' });
+  assert.equal(await db.conversation.count({ where: { id: room.id } }), 0);
+  assert.equal(await db.message.count({ where: { roomId: room.id } }), 0);
+  assert.deepEqual((await request('conversations', member.cookie)).value, []);
+  assert.equal((await request('friends/' + guest.value.actor, member.cookie, 'POST', {})).response.status, 404);
+  await send(a, 'call-request', { roomId: room.id, kind: 'video' }, false);
+  const incoming = event(b, 'call-incoming');
+  const call = await send(a, 'call-request', { roomId: room.id, kind: 'audio' });
+  assert.equal((await incoming).canVideo, false);
+  await send(b, 'call-respond', { callId: call.id, accepted: true });
+  await send(a, 'call-upgrade', { callId: call.id }, false);
+  const ended = event(a, 'guest-ended');
+  await send(b, 'block', { roomId: room.id });
+  assert.equal((await ended).roomId, room.id);
+  await send(a, 'message', { roomId: room.id, text: 'Closed' }, false);
+  assert.notEqual((await request(temporaryPath, member.cookie)).response.status, 200);
+  const options = { mode: 'random', interests: [], preference: null, channel: 'text' };
+  assert.equal((await send(b, 'discover', options)).waiting, true);
+  assert.equal((await send(a, 'discover', options)).waiting, true);
+  await send(b, 'cancel-discovery');
+  await send(a, 'cancel-discovery');
 });

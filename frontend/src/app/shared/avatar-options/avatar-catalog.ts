@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { Api } from '../../core/api';
 
-export type PresetAvatar = { id: string; label: string; url: string };
+export type AvatarGroup = 'male' | 'female';
+export type PresetAvatar = { id: string; label: string; url: string; group: AvatarGroup };
 
 @Injectable({ providedIn: 'root' })
 export class AvatarCatalog {

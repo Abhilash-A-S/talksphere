@@ -15,11 +15,11 @@ describe('discovery', () => {
     expect(compatible(guest, { ...guest, actor: 'b', preference: 'male' })).toBe(false);
   });
 
-  it('requires a shared interest and separates guest sessions from saved chats', () => {
+  it('requires a shared interest across both account types', () => {
     const profile = { ...guest, mode: 'interests' as const, interests: ['film'] };
     expect(compatible(profile, { ...profile, actor: 'b', interests: ['food', 'film'] })).toBe(true);
     expect(compatible(profile, { ...profile, actor: 'b', interests: ['food'] })).toBe(false);
-    expect(compatible(profile, { ...profile, actor: 'b', kind: 'member' })).toBe(false);
+    expect(compatible(profile, { ...profile, actor: 'b', kind: 'member' })).toBe(true);
     expect(compatible(profile, profile)).toBe(false);
   });
 });

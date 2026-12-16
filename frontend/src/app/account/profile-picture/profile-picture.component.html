@@ -1,17 +1,35 @@
-<div class="picture-picker">
+<div class="picture-picker" [class.profile-view]="!onboarding()">
   <div class="identity">
     <div class="preview">
       @if (preview(); as source) {
         <img [src]="source" alt="Profile picture preview" width="88" height="88">
       } @else {
-        <span aria-hidden="true">{{ profile().name.charAt(0).toLocaleUpperCase() }}</span>
+        <span aria-hidden="true">{{ initials() }}</span>
       }
     </div>
-    <div>
+    @if (onboarding()) { <div>
       <strong>{{ profile().name }}</strong>
       <span class="hint">Profile picture</span>
-    </div>
+    </div> }
   </div>
+
+  @if (!onboarding()) {
+    <button type="button" class="change-photo" (click)="edit()">Change photo</button>
+  }
+  @if (onboarding()) { <ng-container [ngTemplateOutlet]="photoEditor" /> }
+</div>
+
+<dialog #photoDialog class="photo-dialog" aria-labelledby="photo-title" (cancel)="cancelDialog($event)">
+  <h2 id="photo-title">Change photo</h2>
+  @if (editing()) {
+    <div class="preview editor-preview">
+      @if (preview(); as source) { <img [src]="source" alt="Profile picture preview" width="88" height="88"> }
+    </div>
+    <ng-container [ngTemplateOutlet]="photoEditor" />
+  }
+</dialog>
+
+<ng-template #photoEditor>
 
   <div class="upload">
     <label class="upload-button">
@@ -35,4 +53,5 @@
   <button class="save" type="button" [disabled]="!choice() || busy()" (click)="save()">
     {{ busy() ? 'Saving…' : onboarding() ? 'Save and continue' : 'Save profile picture' }}
   </button>
-</div>
+  @if (!onboarding()) { <button type="button" class="change-photo" [disabled]="busy()" (click)="cancel()">Cancel</button> }
+</ng-template>

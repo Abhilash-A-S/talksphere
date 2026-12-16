@@ -12,8 +12,10 @@
   --app-control-text: var(--discover-text);
   --app-alert: #ffb0c1;
 
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(11.5rem, 18%) minmax(0, 1fr);
   color: var(--discover-text);
   color-scheme: dark;
@@ -21,7 +23,7 @@
 }
 
 .sidebar {
-  min-height: 100dvh; display: flex; flex-direction: column; gap: 1.45rem;
+  min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 1.45rem;
   padding: 1.4rem .95rem 1.2rem; background: #191424; border-right: 1px solid #382e45;
 }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 750; font-size: 1.17rem; white-space: nowrap; padding-inline: .35rem; }
@@ -39,13 +41,15 @@
 .sign-out { background: transparent; border-color: var(--discover-border); min-height: 2.5rem; }
 .mobile-header, .mobile-nav { display: none; }
 .workspace-content {
-  min-width: 0; width: 100%; max-width: 76rem; display: grid; align-content: start; gap: 1rem;
+  min-width: 0; min-height: 0; overflow: auto; width: 100%; max-width: 76rem; display: grid; align-content: start; gap: 1rem;
   padding: clamp(1.4rem, 3.2vw, 3.15rem) clamp(1rem, 3.2vw, 3rem) 2rem;
 }
 .workspace-content:only-child { grid-column: 1 / -1; }
 .banner { margin: 0; border: 1px solid var(--discover-border); border-radius: .65rem; padding: .6rem .75rem; }
 .error { color: var(--app-alert); }
-.eligibility { max-width: 32rem; }
+.eligibility { width: min(100%, 27rem); margin: clamp(1rem, 7vh, 4rem) auto; text-align: center; padding: 1.75rem; }
+.eligibility .primary { width: 100%; }
+.eligibility-age { display: inline-grid; place-items: center; border: 1px solid var(--discover-accent); color: var(--discover-accent); border-radius: 50%; width: 3rem; height: 3rem; font-weight: 750; margin-bottom: .8rem; }
 .eligibility button { margin-top: .65rem; }
 .ended { width: min(100%, 33rem); margin-inline: auto; text-align: center; padding: 1.55rem 1.15rem; }
 .ended-mark { display: grid; place-items: center; width: 3.1rem; height: 3.1rem; border-radius: 50%; margin: 0 auto 1rem; background: #98d8bb; color: #172d28; font-size: 1.6rem; font-weight: 800; }
@@ -66,9 +70,10 @@
   .mobile-header .brand { padding: 0; font-size: 1.06rem; }
   .mobile-header .brand-mark { width: 1.3rem; height: 1.3rem; }
   .mobile-header .sign-out { font-size: .83rem; }
-  .workspace-content { flex: 1; padding: 1rem .95rem clamp(4.9rem, 8vh, 6.5rem); }
+  .workspace-content { flex: 1 1 0; padding: 1rem .95rem; }
+  .mobile-header { flex-shrink: 0; }
   .mobile-nav {
-    display: flex; position: fixed; bottom: 0; inset-inline: 0; z-index: 3;
+    display: flex; flex-shrink: 0; z-index: 3;
     justify-content: space-around; gap: .18rem; background: #191424; border-top: 1px solid #382e45;
     padding: .28rem .35rem max(.35rem, env(safe-area-inset-bottom));
   }
@@ -123,7 +128,7 @@
 }
 
 .setup-page {
-  grid-column: 1 / -1; min-width: 0; padding: 1rem clamp(.85rem, 4vw, 3rem) 2rem;
+  grid-column: 1 / -1; min-width: 0; min-height: 0; overflow: auto; padding: 1rem clamp(.85rem, 4vw, 3rem) 2rem;
   background: radial-gradient(ellipse at 50% 19%, #39254f, transparent 54%);
 }
 .setup-header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }

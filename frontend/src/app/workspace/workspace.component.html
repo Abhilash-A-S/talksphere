@@ -17,7 +17,7 @@
 
 <div class="workspace-page" [class.incoming-call]="state.media.incoming()"
   [class.call-workspace]="state.media.call() && state.media.phase() !== 'ringing'"
-  [class.member-chats-page]="state.api.session()?.kind === 'member' && section() === 'chats'"
+  [class.member-chats-page]="state.api.session()?.kind === 'member' && section() === 'chats' && !state.current()?.guest"
   [class.member-call-open]="state.api.session()?.kind === 'member' && (!!state.media.call() || !!state.media.incoming())"
   [class.member-thread-open]="state.api.session()?.kind === 'member' && section() === 'chats' && !!state.current()"
   [class.guest-chat-page]="state.current()?.guest && section() === 'chats'">
@@ -29,13 +29,14 @@
     @if (!session.adult) {
       <main class="workspace-content">
         <section class="panel eligibility">
+          <span class="eligibility-age" aria-hidden="true">18+</span>
           <h1>Confirm your eligibility</h1>
           <label>
             <input type="checkbox" [checked]="confirmed()" (change)="confirmed.set($any($event.target).checked)">
             I confirm I am 18 or older.
           </label>
           @if (state.error()) { <p role="alert">{{ state.error() }}</p> }
-          <button type="button" [disabled]="!confirmed() || busy()" (click)="age()">Continue</button>
+          <button type="button" class="primary" [disabled]="!confirmed() || busy()" (click)="age()">Continue</button>
         </section>
       </main>
     } @else if (session.kind === 'member' && !state.profile()?.hasAvatar) {
@@ -83,19 +84,19 @@
 
         <app-discover [hidden]="section() !== 'discover' || state.guestEnded() || !!state.media.call() || !!state.media.incoming()" />
 
-        @if (session.kind === 'guest' && state.guestEnded()) {
+        @if (state.guestEnded() && section() === 'discover') {
           <section class="ended panel" aria-labelledby="ended-title">
             <span aria-hidden="true" class="ended-mark">✓</span>
             <h1 id="ended-title">Conversation ended</h1>
-            <p>Guest chat cleared</p>
+            <p>Temporary chat cleared</p>
             <div class="ended-actions">
               <button type="button" class="primary" (click)="selectSection('discover')">Find another match</button>
-              <button type="button" class="outline" (click)="logout()">End session</button>
+              <button type="button" class="outline" (click)="logout()">{{ session.kind === 'guest' ? 'End session' : 'Sign out' }}</button>
             </div>
           </section>
         }
 
-        @if (section() === 'chats' && session.kind === 'member' && !state.media.call() && !state.media.incoming()) {
+        @if (section() === 'chats' && session.kind === 'member' && !state.current()?.guest && !state.media.call() && !state.media.incoming()) {
           <app-conversation-list [rooms]="state.rooms()" [loading]="state.loadingRooms()"
             [activeId]="state.current()?.id" [actor]="session.actor"
             (opened)="openConversation($event)" (discover)="selectSection('discover')" />
@@ -110,9 +111,9 @@
           }
         }
 
-        @if (session.kind === 'guest' && state.current() && section() === 'discover' && !state.media.call() && !state.media.incoming()) {
+        @if (state.current()?.guest && section() === 'discover' && !state.media.call() && !state.media.incoming()) {
           <section class="panel active-guest">
-            <p>Your guest chat is open.</p><button type="button" (click)="selectSection('chats')">Return to chat</button>
+            <p>Your temporary chat is open.</p><button type="button" (click)="selectSection('chats')">Return to chat</button>
           </section>
         }
 

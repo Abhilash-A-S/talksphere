@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import type { PresetAvatar } from './avatar-catalog';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import type { AvatarGroup, PresetAvatar } from './avatar-catalog';
 
 @Component({
   selector: 'app-avatar-options',
@@ -12,5 +12,10 @@ export class AvatarOptionsComponent {
   readonly selected = input<string>();
   readonly compact = input(false);
   readonly group = input.required<string>();
+  readonly activeGroup = signal<AvatarGroup | null>(null);
+  readonly visibleGroup = computed(() => this.activeGroup()
+    ?? this.options().find(option => option.id === this.selected())?.group
+    ?? this.options()[0]?.group);
+  readonly visibleOptions = computed(() => this.options().filter(option => option.group === this.visibleGroup()));
   readonly picked = output<PresetAvatar>();
 }

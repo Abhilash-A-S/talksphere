@@ -14,3 +14,36 @@
 @media (max-width: 440px) {
   .presets:not(.compact) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+
+.avatar-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+  margin-bottom: .55rem;
+}
+.avatar-groups button {
+  background: #2a2239;
+  color: #faf7ff;
+  border-color: #645276;
+  border-radius: .6rem;
+  padding: .45rem .3rem;
+  font-size: .82rem;
+  min-height: 2.65rem;
+}
+.avatar-groups button[aria-pressed=true] {
+  background: #4b3565;
+  border-color: #d8b6ff;
+}
+.presets {
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .2rem;
+  scrollbar-color: #796492 #282034;
+}
+
+@media (min-width: 601px) {
+  .presets.compact { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

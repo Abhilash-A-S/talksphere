@@ -53,7 +53,7 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
       if (room) void this.openConversation(room);
     });
     effect(() => {
-      if (this.state.matchOffer()) this.section.set('discover');
+      if (this.state.matchOffer() || this.state.guestEnded()) this.section.set('discover');
     });
   }
 
@@ -100,11 +100,18 @@ export class WorkspaceComponent implements OnInit, OnDestroy {
 
   selectSection(section: typeof this.navigation[number]['id']) {
     if (this.state.media.call() || this.state.media.incoming()) return;
+    if (section !== this.section()) this.state.notice.set('');
     if (section === 'discover') this.state.guestEnded.set(false);
     this.section.set(section);
   }
 
   openConversation(room: Room) {
+    const current = this.state.current();
+    if (current?.guest && current.id !== room.id) {
+      this.state.notice.set('End the temporary chat before opening a saved conversation.');
+      this.section.set('chats');
+      return Promise.resolve();
+    }
     this.section.set('chats');
     return this.state.run(() => this.state.openRoom(room));
   }

@@ -1,19 +1,25 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { genders, splitInterests, type Gender, type Notice, type Profile } from '../core/models';
+import { splitInterests, type Gender, type Notice, type Profile } from '../core/models';
 import { WorkspaceState } from '../workspace/workspace-state';
 import { ProfilePictureComponent } from './profile-picture/profile-picture.component';
 
 @Component({
-  selector: 'app-account', imports: [FormsModule, DatePipe, ProfilePictureComponent], templateUrl: './account.component.html',
+  selector: 'app-account', imports: [FormsModule, DatePipe, NgTemplateOutlet, ProfilePictureComponent], templateUrl: './account.component.html',
   styleUrl: './account.component.scss', changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountComponent {
   readonly section = input<'all' | 'activity' | 'profile'>('all');
   readonly state = inject(WorkspaceState);
-  readonly genders = genders;
+  readonly genderOptions: { id: Gender; label: string }[] = [
+    { id: 'male', label: 'Male' }, { id: 'female', label: 'Female' },
+    { id: 'nonbinary', label: 'Non-binary' }, { id: 'other', label: 'Other' },
+  ];
+  readonly showBlocked = signal(false);
   readonly notices = signal<Notice[]>([]);
+  readonly unread = computed(() => this.notices().filter(notice => !notice.readAt));
+  readonly read = computed(() => this.notices().filter(notice => !!notice.readAt));
   readonly blocks = signal<{ peer: string; name: string }[]>([]);
   private readonly profileDetails = computed(() => {
     const profile = this.state.profile();
@@ -47,6 +53,10 @@ export class AccountComponent {
     this.blocks.set(blocks);
   }
 
+  initials(name: string) {
+    return name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]?.toUpperCase()).join('');
+  }
+
   async save() {
     if (this.saving()) return;
     this.saving.set(true);
@@ -68,7 +78,8 @@ export class AccountComponent {
   async update(path: string, method: 'PATCH' | 'DELETE') {
     await this.state.run(async () => {
       await this.state.api.request(path, method);
-      await Promise.all([this.refresh(), this.state.refreshRooms()]);
+      await this.refresh();
+      if (method === 'DELETE') await this.state.refreshRooms();
     });
   }
 }
